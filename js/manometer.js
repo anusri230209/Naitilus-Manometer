@@ -43,9 +43,12 @@
       this.render();
     }
 
-    update(depthMeters, dt) {
+    update(depthMeters, dt, pressureOverrideAtm = null) {
       this.pulseTime += dt;
-      this.targetPressureAtm = Manometer.depthToPressure(depthMeters);
+      this.targetPressureAtm =
+        pressureOverrideAtm !== null
+          ? pressureOverrideAtm
+          : Manometer.depthToPressure(depthMeters);
       const smoothing = 1 - Math.exp(-10 * dt);
       this.displayPressureAtm += (this.targetPressureAtm - this.displayPressureAtm) * smoothing;
 

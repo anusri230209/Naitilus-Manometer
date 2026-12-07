@@ -55,11 +55,27 @@
         </div>
       </aside>
 
-      <aside class="utube-panel" id="utube-panel" aria-label="U-Tube Manometer">
+      <aside class="utube-panel" id="utube-panel" aria-label="U-Tube Manometer and Ballast Controls">
         <div class="utube-bezel">
           <div class="utube-title">U-TUBE #1</div>
-          <canvas id="utube-canvas" width="128" height="240" aria-label="U-Tube Differential Pressure Columns"></canvas>
+          <canvas id="utube-canvas" width="128" height="220" aria-label="U-Tube Differential Pressure Columns"></canvas>
           <div class="utube-readout" id="utube-delta">&Delta;P 0.0 ATM</div>
+          <div class="ballast-controls" aria-label="Interactive Ballast Controls">
+            <div class="ballast-side">
+              <span class="ballast-label">LEFT</span>
+              <div class="ballast-btns">
+                <button type="button" class="btn-valve" id="btn-left-inc" title="Increase Left Pressure" aria-label="Increase Left Ballast Pressure">+</button>
+                <button type="button" class="btn-valve" id="btn-left-dec" title="Decrease Left Pressure" aria-label="Decrease Left Ballast Pressure">&minus;</button>
+              </div>
+            </div>
+            <div class="ballast-side">
+              <span class="ballast-label">RIGHT</span>
+              <div class="ballast-btns">
+                <button type="button" class="btn-valve" id="btn-right-inc" title="Increase Right Pressure" aria-label="Increase Right Ballast Pressure">+</button>
+                <button type="button" class="btn-valve" id="btn-right-dec" title="Decrease Right Pressure" aria-label="Decrease Right Ballast Pressure">&minus;</button>
+              </div>
+            </div>
+          </div>
         </div>
       </aside>
 
@@ -161,7 +177,7 @@
     </main>
 
     <footer class="status-footer">
-      <span>Phase 5 &bull; U-Tube Manometer</span>
+      <span>Phase 6 &bull; Interactive Ballast Controls</span>
       <span id="status-hint">Select Start Game to launch</span>
     </footer>
   </div>

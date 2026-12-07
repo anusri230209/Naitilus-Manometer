@@ -73,12 +73,49 @@
         hull: 100, // %
         tilt: 0
       };
+      this.ballast = {
+        leftOffsetAtm: 0,
+        rightPressureAtm: 1.0,
+        activeHold: null // { side: "left" | "right", dir: 1 | -1 }
+      };
       this.maxDepthReached = this.sub.depth;
       this.score = 0;
       this.elapsed = 0;
       this.manometer.reset();
       this.utube.reset();
       this.syncHud();
+    }
+
+    adjustBallast(side, deltaAtm) {
+      if (this.state !== STATE.PLAYING) return;
+      if (side === "left") {
+        this.ballast.leftOffsetAtm = Math.max(
+          -15,
+          Math.min(25, this.ballast.leftOffsetAtm + deltaAtm)
+        );
+      } else if (side === "right") {
+        this.ballast.rightPressureAtm = Math.max(
+          0.5,
+          Math.min(40, this.ballast.rightPressureAtm + deltaAtm)
+        );
+      }
+      this.syncHud();
+    }
+
+    setBallastHold(side, dir) {
+      if (side === null || dir === 0) {
+        this.ballast.activeHold = null;
+        return;
+      }
+      this.ballast.activeHold = { side, dir };
+    }
+
+    getSidePressures() {
+      const ambient = global.Manometer.depthToPressure(this.sub.depth);
+      const leftPressureAtm = Math.max(0.5, ambient + this.ballast.leftOffsetAtm);
+      const rightPressureAtm = this.ballast.rightPressureAtm;
+      const netPressureAtm = 1.0 + Math.abs(leftPressureAtm - rightPressureAtm);
+      return { leftPressureAtm, rightPressureAtm, netPressureAtm };
     }
 
     startLoop() {
@@ -214,9 +251,18 @@
         this.maxDepthReached = this.sub.depth;
       }
 
+      // Continuous ballast adjustment while holding valve buttons
+      if (this.ballast.activeHold) {
+        this.adjustBallast(
+          this.ballast.activeHold.side,
+          this.ballast.activeHold.dir * 8 * dt
+        );
+      }
+
       // Update manometer, U-tube columns & pressure damage
-      this.manometer.update(this.sub.depth, dt);
-      this.utube.update(this.manometer.targetPressureAtm, dt);
+      const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
+      this.manometer.update(this.sub.depth, dt, netPressureAtm);
+      this.utube.update(leftPressureAtm, rightPressureAtm, dt);
       const zone = this.manometer.getZone();
       const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;
       if (zone === "crit") {
@@ -241,7 +287,8 @@
     }
 
     syncHud() {
-      const pressureAtm = global.Manometer.depthToPressure(this.sub.depth);
+      const { netPressureAtm } = this.getSidePressures();
+      const pressureAtm = netPressureAtm;
       const hullPct = Math.round(this.sub.hull);
 
       this.hud.depth.textContent = `${Math.round(this.sub.depth)} m`;

@@ -125,6 +125,23 @@
       game.returnToMenu();
     });
 
+    // Interactive left/right ballast pressure controls (click + hold)
+    const bindValve = (id, side, dir) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener("click", () => game.adjustBallast(side, dir * 1.5));
+      btn.addEventListener("pointerdown", () => game.setBallastHold(side, dir));
+      const stopHold = () => game.setBallastHold(null, 0);
+      btn.addEventListener("pointerup", stopHold);
+      btn.addEventListener("pointerleave", stopHold);
+      btn.addEventListener("pointercancel", stopHold);
+    };
+
+    bindValve("btn-left-inc", "left", 1);
+    bindValve("btn-left-dec", "left", -1);
+    bindValve("btn-right-inc", "right", 1);
+    bindValve("btn-right-dec", "right", -1);
+
     window.addEventListener("keydown", (event) => {
       if (["ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
         event.preventDefault();

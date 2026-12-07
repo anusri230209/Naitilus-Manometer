@@ -26,32 +26,33 @@
       this.targetNormalized = 0;
       this.displayNormalized = 0;
       this.velocity = 0;
-      this.updateReadout(1.0);
+      this.updateReadout(0);
       this.render();
     }
 
-    update(pressureAtm, dt) {
+    update(leftPressureAtm, rightPressureAtm, dt) {
       this.time += dt;
-      const clamped = Math.min(this.maxPressureAtm, Math.max(1.0, pressureAtm));
-      this.targetNormalized = (clamped - 1.0) / (this.maxPressureAtm - 1.0);
+      const deltaAtm = leftPressureAtm - rightPressureAtm;
+      const maxSpan = this.maxPressureAtm - 1.0;
+      this.targetNormalized = Math.max(-1, Math.min(1, deltaAtm / maxSpan));
 
-      // Damped spring physics so the two liquid columns slosh subtly on rapid dives
+      // Damped spring physics so the two liquid columns slosh subtly on rapid changes
       const stiffness = 42;
       const damping = 9;
       const force = (this.targetNormalized - this.displayNormalized) * stiffness;
       this.velocity += (force - this.velocity * damping) * dt;
       this.displayNormalized = Math.min(
         1.05,
-        Math.max(-0.05, this.displayNormalized + this.velocity * dt)
+        Math.max(-1.05, this.displayNormalized + this.velocity * dt)
       );
 
-      this.updateReadout(clamped);
+      this.updateReadout(deltaAtm);
     }
 
-    updateReadout(pressureAtm) {
+    updateReadout(deltaAtm) {
       if (!this.deltaReadoutEl) return;
-      const deltaAtm = Math.max(0, pressureAtm - 1.0);
-      this.deltaReadoutEl.textContent = `ΔP ${deltaAtm.toFixed(1)} ATM`;
+      const sign = deltaAtm > 0.05 ? "+" : "";
+      this.deltaReadoutEl.textContent = `ΔP ${sign}${deltaAtm.toFixed(1)} ATM`;
     }
 
     render() {
@@ -109,8 +110,8 @@
       const leftLevelY = midY + shift;
       const rightLevelY = midY - shift;
 
-      // Determine liquid color by pressure zone
-      const currentAtm = 1.0 + this.displayNormalized * (this.maxPressureAtm - 1.0);
+      // Determine liquid color by absolute differential pressure zone
+      const currentAtm = 1.0 + Math.abs(this.displayNormalized) * (this.maxPressureAtm - 1.0);
       let liquidTop = "#38bdf8";
       let liquidBottom = "#0284c7";
       let glowColor = "rgba(56, 189, 248, 0.45)";
