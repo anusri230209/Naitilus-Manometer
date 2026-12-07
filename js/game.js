@@ -89,6 +89,10 @@
         this.canvas.height
       );
       this.chamber = new global.ConnectedTanksChamber();
+      this.vents = new global.TrenchVentSystem(
+        this.canvas.width,
+        this.canvas.height
+      );
       this.resetWorld();
     }
 
@@ -132,6 +136,7 @@
         u.reset();
       }
       this.chamber.reset(global.Manometer.depthToPressure(this.sub.depth), this.ballast.rightPressureAtm);
+      this.vents.reset();
       this.syncValveButtons();
       this.syncLevelBanner();
       this.syncHud();
@@ -239,10 +244,11 @@
 
     getSidePressures() {
       const ambient = global.Manometer.depthToPressure(this.sub.depth);
+      const ventSurge = this.vents ? this.vents.currentSurgeAtm : 0;
       const leftPressureAtm =
         !this.valves.portOpen && this.ballast.sealedLeftAtm !== null
           ? this.ballast.sealedLeftAtm
-          : Math.max(0.5, ambient + this.ballast.leftOffsetAtm);
+          : Math.max(0.5, ambient + this.ballast.leftOffsetAtm + ventSurge);
       const rightPressureAtm = this.ballast.rightPressureAtm;
       const netPressureAtm = 1.0 + Math.abs(leftPressureAtm - rightPressureAtm);
       return { leftPressureAtm, rightPressureAtm, netPressureAtm };
@@ -528,6 +534,9 @@
         this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
       }
 
+      // Update underwater trench vents & external pressure surge
+      this.vents.update(this.sub.x, this.sub.depth, dt);
+
       // Update manometer, 3 U-tube units, Level 2 linked chamber & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
@@ -630,9 +639,25 @@
         this.renderDepthGrid(ctx, w, h);
       }
 
+      // Hydrothermal trench vents & pressure plumes
+      this.vents.render(ctx);
+
       // Submarine mapped to viewport vertical position
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (h - 140);
       this.renderSubmarine(ctx, this.sub.x, subY, this.sub.tilt);
+
+      // Vent surge indicator near submarine when passing over an erupting plume
+      if (this.state === STATE.PLAYING && this.vents.currentSurgeAtm > 0.6) {
+        ctx.save();
+        ctx.font = "700 11px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = this.valves.portOpen ? "#fbbf24" : "#38bdf8";
+        const surgeLabel = this.valves.portOpen
+          ? `VENT SURGE +${this.vents.currentSurgeAtm.toFixed(1)} ATM`
+          : "VENT BLOCKED (V1 SHUT)";
+        ctx.fillText(surgeLabel, this.sub.x, subY - 34);
+        ctx.restore();
+      }
 
       // Level 2 larger underwater chamber with connected tanks
       if (this.state === STATE.PLAYING && !this.level.endless && this.level.index === 2) {
