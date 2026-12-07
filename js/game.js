@@ -119,7 +119,8 @@
       for (const u of this.utubes) {
         u.reset();
       }
-      this.chamber.reset();
+      const leftStart = global.Manometer.depthToPressure(cfg.depth);
+      this.chamber.reset(leftStart, cfg.rightAtm);
       this.syncLevelBanner();
       this.syncHud();
     }
@@ -153,7 +154,8 @@
         completeBannerTimer: 0,
         endless: false
       };
-      this.chamber.reset();
+      const leftStart = global.Manometer.depthToPressure(cfg.depth);
+      this.chamber.reset(leftStart, cfg.rightAtm);
       this.syncLevelBanner();
     }
 
@@ -211,7 +213,11 @@
         this.level.holdTime = 0;
       } else {
         const diff = Math.abs(leftPressureAtm - rightPressureAtm);
-        if (diff <= this.level.toleranceAtm) {
+        const balanced =
+          this.level.index === 2
+            ? diff <= this.level.toleranceAtm && this.chamber.isBalanced(this.level.toleranceAtm + 0.2)
+            : diff <= this.level.toleranceAtm;
+        if (balanced) {
           this.level.holdTime = Math.min(
             this.level.requiredHold,
             this.level.holdTime + dt
@@ -452,22 +458,28 @@
         );
       }
 
-      // Update manometer, 3 U-tube units, Level 2 chamber & pressure damage
+      // Update manometer, 3 U-tube units, Level 2 linked chamber & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
-      this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt);
-      this.utubes[1].update(
-        leftPressureAtm + this.sub.tilt * 8,
-        rightPressureAtm - this.sub.tilt * 4,
-        dt
-      );
-      this.utubes[2].update(
-        (leftPressureAtm + rightPressureAtm) * 0.5 + 1.5,
-        1.0 + this.sub.depth * 0.08,
-        dt
-      );
+
       if (!this.level.endless && this.level.index === 2) {
         this.chamber.update(leftPressureAtm, rightPressureAtm, dt);
+        const [pA, pMain, pB] = this.chamber.pressures;
+        this.utubes[0].update(pA, pMain, dt);
+        this.utubes[1].update(pMain, pB, dt);
+        this.utubes[2].update(pA, pB, dt);
+      } else {
+        this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt);
+        this.utubes[1].update(
+          leftPressureAtm + this.sub.tilt * 8,
+          rightPressureAtm - this.sub.tilt * 4,
+          dt
+        );
+        this.utubes[2].update(
+          (leftPressureAtm + rightPressureAtm) * 0.5 + 1.5,
+          1.0 + this.sub.depth * 0.08,
+          dt
+        );
       }
       const zone = this.manometer.getZone();
       const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;

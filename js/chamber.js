@@ -3,8 +3,9 @@
 
   /**
    * ConnectedTanksChamber renders Level 2's larger underwater chamber
-   * with three connected pressurized tanks (Left, Main Chamber, Right)
-   * linked by manifold pipes with animated fluid transfer.
+   * with three hydraulically linked tanks (Tank A <-> Main Chamber <-> Tank B).
+   * Changing pressure in any tank drives directional flow through the manifold
+   * pipes into the linked chambers.
    */
   class ConnectedTanksChamber {
     constructor() {
@@ -12,56 +13,87 @@
       this.maxPressureAtm = 40;
       this.critThresholdAtm = 32;
 
-      // Normalized fluid levels (0..1) for the 3 connected tanks
-      this.levels = [0.5, 0.5, 0.5];
-      this.velocities = [0, 0, 0];
-      this.flowDots = this.createFlowDots(18);
+      // Pressures (ATM) and relative hydraulic capacities of the 3 linked tanks
+      this.pressures = [17.0, 9.0, 1.0];
+      this.capacities = [1.0, 2.2, 1.0];
+      this.levels = [0.42, 0.22, 0.05];
+      this.flowLeft = 0;
+      this.flowRight = 0;
+
+      this.flowDotsLeft = this.createFlowDots(9);
+      this.flowDotsRight = this.createFlowDots(9);
     }
 
     createFlowDots(count) {
       const dots = [];
       for (let i = 0; i < count; i++) {
-        dots.push({
-          t: Math.random(),
-          speed: 0.25 + Math.random() * 0.25
-        });
+        dots.push({ t: i / count });
       }
       return dots;
     }
 
-    reset() {
-      this.levels = [0.5, 0.5, 0.5];
-      this.velocities = [0, 0, 0];
+    reset(initialLeftAtm = 17.0, initialRightAtm = 1.0) {
+      const mid = (initialLeftAtm + initialRightAtm) * 0.5;
+      this.pressures = [initialLeftAtm, mid, initialRightAtm];
+      this.flowLeft = 0;
+      this.flowRight = 0;
+      this.syncLevels();
     }
 
-    update(leftPressureAtm, rightPressureAtm, dt) {
+    syncLevels() {
+      for (let i = 0; i < 3; i++) {
+        this.levels[i] = Math.min(
+          0.94,
+          Math.max(0.06, this.pressures[i] / this.maxPressureAtm)
+        );
+      }
+    }
+
+    /**
+     * Couples Tank A to external left pressure and Tank B to external right
+     * pressure while simulating hydraulic flow across all linked chambers.
+     */
+    update(leftTargetAtm, rightTargetAtm, dt) {
       this.time += dt;
 
-      const leftTarget = Math.min(0.92, Math.max(0.08, leftPressureAtm / this.maxPressureAtm));
-      const rightTarget = Math.min(0.92, Math.max(0.08, rightPressureAtm / this.maxPressureAtm));
-      // Central larger chamber averages and buffers the two outer tanks
-      const centerTarget = (leftTarget + rightTarget) * 0.5;
+      // External ballast valves drive Tank A (left) and Tank B (right)
+      const portDrive = 2.6;
+      this.pressures[0] += (leftTargetAtm - this.pressures[0]) * Math.min(1, portDrive * dt);
+      this.pressures[2] += (rightTargetAtm - this.pressures[2]) * Math.min(1, portDrive * dt);
 
-      const targets = [leftTarget, centerTarget, rightTarget];
-      const stiffness = [32, 18, 32]; // Center chamber has larger volume -> slower response
-      const damping = [7.5, 6.0, 7.5];
+      // Coupled manifold flow: Q = k * (P_from - P_to)
+      const conductance = 1.35;
+      this.flowLeft = conductance * (this.pressures[0] - this.pressures[1]);
+      this.flowRight = conductance * (this.pressures[1] - this.pressures[2]);
+
+      // Apply flow to linked chambers inversely proportional to capacity
+      this.pressures[0] -= (this.flowLeft / this.capacities[0]) * dt;
+      this.pressures[1] += ((this.flowLeft - this.flowRight) / this.capacities[1]) * dt;
+      this.pressures[2] += (this.flowRight / this.capacities[2]) * dt;
 
       for (let i = 0; i < 3; i++) {
-        const force = (targets[i] - this.levels[i]) * stiffness[i];
-        this.velocities[i] += (force - this.velocities[i] * damping[i]) * dt;
-        this.levels[i] = Math.min(0.95, Math.max(0.05, this.levels[i] + this.velocities[i] * dt));
+        this.pressures[i] = Math.min(this.maxPressureAtm, Math.max(0.5, this.pressures[i]));
       }
 
-      const flowSpeed = 0.25 + Math.abs(leftTarget - rightTarget) * 1.4;
-      for (const dot of this.flowDots) {
-        dot.t = (dot.t + dot.speed * flowSpeed * dt) % 1;
-      }
+      this.syncLevels();
+
+      // Animate manifold pipe dots in the actual direction of flow
+      const advanceDots = (dots, flow) => {
+        const dir = flow >= 0 ? 1 : -1;
+        const speed = dir * (0.15 + Math.min(1.6, Math.abs(flow) * 0.09));
+        for (const dot of dots) {
+          dot.t = (dot.t + speed * dt + 1) % 1;
+        }
+      };
+
+      advanceDots(this.flowDotsLeft, this.flowLeft);
+      advanceDots(this.flowDotsRight, this.flowRight);
     }
 
-    isBalanced(toleranceNorm = 0.025) {
+    isBalanced(toleranceAtm = 0.7) {
       return (
-        Math.abs(this.levels[0] - this.levels[1]) <= toleranceNorm &&
-        Math.abs(this.levels[1] - this.levels[2]) <= toleranceNorm
+        Math.abs(this.pressures[0] - this.pressures[1]) <= toleranceAtm &&
+        Math.abs(this.pressures[1] - this.pressures[2]) <= toleranceAtm
       );
     }
 
@@ -86,21 +118,37 @@
       ctx.fillStyle = "#e5be67";
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("CHAMBER BAY 02 • CONNECTED MANIFOLD TANKS", chamberX + 16, chamberY + 20);
+      ctx.fillText("CHAMBER BAY 02 • LINKED MANIFOLD TANKS", chamberX + 16, chamberY + 20);
 
-      // Tank geometry: Left Tank (T1), Larger Central Chamber (T2), Right Tank (T3)
+      // Tank geometry: Tank A (left), Main Chamber (center), Tank B (right)
       const tanks = [
-        { x: chamberX + 24, y: chamberY + 42, w: 68, h: 174, label: "TANK A", level: this.levels[0] },
-        { x: chamberX + 124, y: chamberY + 34, w: 148, h: 188, label: "MAIN CHAMBER", level: this.levels[1] },
-        { x: chamberX + 304, y: chamberY + 42, w: 68, h: 174, label: "TANK B", level: this.levels[2] }
+        { x: chamberX + 24, y: chamberY + 42, w: 68, h: 174, label: "TANK A", level: this.levels[0], atm: this.pressures[0] },
+        { x: chamberX + 124, y: chamberY + 34, w: 148, h: 188, label: "MAIN CHAMBER", level: this.levels[1], atm: this.pressures[1] },
+        { x: chamberX + 304, y: chamberY + 42, w: 68, h: 174, label: "TANK B", level: this.levels[2], atm: this.pressures[2] }
       ];
 
-      // Connecting manifold pipes between Tank A <-> Main Chamber <-> Tank B
-      const pipeY = chamberY + 194;
-      this.renderManifoldPipe(ctx, tanks[0].x + tanks[0].w, pipeY, tanks[1].x, 14, zone);
-      this.renderManifoldPipe(ctx, tanks[1].x + tanks[1].w, pipeY, tanks[2].x, 14, zone);
+      // Connecting manifold pipes with directional flow particles
+      const pipeY = chamberY + 190;
+      this.renderManifoldPipe(
+        ctx,
+        tanks[0].x + tanks[0].w,
+        pipeY,
+        tanks[1].x,
+        14,
+        this.flowDotsLeft,
+        zone
+      );
+      this.renderManifoldPipe(
+        ctx,
+        tanks[1].x + tanks[1].w,
+        pipeY,
+        tanks[2].x,
+        14,
+        this.flowDotsRight,
+        zone
+      );
 
-      // Draw each tank with liquid column & brass frame
+      // Draw each tank with liquid column, brass frame & live pressure
       for (const tank of tanks) {
         this.renderTank(ctx, tank, zone);
       }
@@ -111,7 +159,7 @@
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.fillStyle = balanced ? "#22c55e" : "#8ea4c0";
       ctx.fillText(
-        balanced ? "MANIFOLD EQUILIBRIUM REACHED" : "BALANCE ALL 3 CONNECTED TANKS",
+        balanced ? "LINKED CHAMBERS EQUALIZED" : "LINKED FLOW ACTIVE — EQUALIZE ALL 3 TANKS",
         chamberX + chamberW / 2,
         chamberY + chamberH - 12
       );
@@ -119,7 +167,7 @@
       ctx.restore();
     }
 
-    renderManifoldPipe(ctx, x1, y, x2, height, zone) {
+    renderManifoldPipe(ctx, x1, y, x2, height, dots, zone) {
       const top = y - height / 2;
       ctx.fillStyle = "#0a1c33";
       ctx.strokeStyle =
@@ -130,7 +178,7 @@
 
       // Flowing fluid dots inside the connecting pipe
       ctx.fillStyle = zone === "crit" ? "#fca5a5" : "#7dd3fc";
-      for (const dot of this.flowDots) {
+      for (const dot of dots) {
         const dx = x1 + 4 + dot.t * (x2 - x1 - 8);
         ctx.beginPath();
         ctx.arc(dx, y, 2.2, 0, Math.PI * 2);
@@ -179,11 +227,15 @@
       this.roundRect(ctx, tank.x, tank.y, tank.w, tank.h, 8);
       ctx.stroke();
 
-      // Tank label
+      // Tank label & live ATM readout
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "700 10px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(tank.label, tank.x + tank.w / 2, tank.y + 15);
+
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText(`${tank.atm.toFixed(1)} ATM`, tank.x + tank.w / 2, tank.y + 30);
     }
 
     roundRect(ctx, x, y, w, h, r) {
