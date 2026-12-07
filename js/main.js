@@ -1,11 +1,38 @@
 (function () {
   "use strict";
 
+  const SETTINGS_KEY = "nautilus-manometer-settings-v1";
+
+  function loadSettings() {
+    const defaults = {
+      difficulty: "standard",
+      units: "atm",
+      showGrid: true,
+      effects: true
+    };
+    try {
+      const raw = window.localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return defaults;
+      return { ...defaults, ...JSON.parse(raw) };
+    } catch (_err) {
+      return defaults;
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch (_err) {
+      // Ignore storage errors (e.g. restricted private mode)
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     const game = new window.NautilusGame({
       gameCanvas: document.getElementById("game-canvas"),
       manometerCanvas: document.getElementById("manometer-canvas"),
       manometerZone: document.getElementById("manometer-zone"),
+      stageWrapper: document.querySelector(".stage-wrapper"),
       hudDepth: document.getElementById("hud-depth"),
       hudPressure: document.getElementById("hud-pressure"),
       hudHullFill: document.getElementById("hud-hull-fill"),
@@ -14,14 +41,62 @@
       statusHint: document.getElementById("status-hint"),
       pauseBtn: document.getElementById("btn-pause"),
       overlayMenu: document.getElementById("overlay-menu"),
+      overlayInstructions: document.getElementById("overlay-instructions"),
+      overlaySettings: document.getElementById("overlay-settings"),
       overlayPause: document.getElementById("overlay-pause"),
       overlayGameover: document.getElementById("overlay-gameover"),
       finalDepth: document.getElementById("final-depth"),
       finalScore: document.getElementById("final-score")
     });
 
+    // Settings controls
+    const difficultySelect = document.getElementById("setting-difficulty");
+    const unitsSelect = document.getElementById("setting-units");
+    const gridToggle = document.getElementById("setting-grid");
+    const effectsToggle = document.getElementById("setting-effects");
+
+    const initialSettings = loadSettings();
+    difficultySelect.value = initialSettings.difficulty;
+    unitsSelect.value = initialSettings.units;
+    gridToggle.checked = initialSettings.showGrid;
+    effectsToggle.checked = initialSettings.effects;
+    game.applySettings(initialSettings);
+
+    const onSettingsChange = () => {
+      const updated = {
+        difficulty: difficultySelect.value,
+        units: unitsSelect.value,
+        showGrid: gridToggle.checked,
+        effects: effectsToggle.checked
+      };
+      saveSettings(updated);
+      game.applySettings(updated);
+    };
+
+    difficultySelect.addEventListener("change", onSettingsChange);
+    unitsSelect.addEventListener("change", onSettingsChange);
+    gridToggle.addEventListener("change", onSettingsChange);
+    effectsToggle.addEventListener("change", onSettingsChange);
+
+    // Main screen & overlay navigation
     document.getElementById("btn-start").addEventListener("click", () => {
       game.startNewDive();
+    });
+
+    document.getElementById("btn-instructions").addEventListener("click", () => {
+      game.showInstructions();
+    });
+
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      game.showSettings();
+    });
+
+    document.getElementById("btn-instructions-back").addEventListener("click", () => {
+      game.returnToMenu();
+    });
+
+    document.getElementById("btn-settings-back").addEventListener("click", () => {
+      game.returnToMenu();
     });
 
     document.getElementById("btn-resume").addEventListener("click", () => {
@@ -38,6 +113,14 @@
 
     document.getElementById("btn-restart-pause").addEventListener("click", () => {
       game.startNewDive();
+    });
+
+    document.getElementById("btn-menu-pause").addEventListener("click", () => {
+      game.returnToMenu();
+    });
+
+    document.getElementById("btn-menu-gameover").addEventListener("click", () => {
+      game.returnToMenu();
     });
 
     window.addEventListener("keydown", (event) => {

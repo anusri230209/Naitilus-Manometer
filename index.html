@@ -55,17 +55,71 @@
       </aside>
 
       <section id="overlay-menu" class="overlay active" aria-labelledby="menu-title">
-        <div class="overlay-card">
+        <div class="overlay-card menu-card">
+          <div class="menu-eyebrow">SUBMERSIBLE TELEMETRY SYSTEM</div>
           <h2 id="menu-title">Nautilus Manometer</h2>
           <p class="subtitle">
-            Pilot the Nautilus through the abyss. Manage your depth and watch the manometer—excessive hydrostatic pressure will crush the hull.
+            Pilot the Nautilus through the abyss. Balance depth against hydrostatic pressure before the hull gives way.
           </p>
+          <div class="menu-actions">
+            <button type="button" id="btn-start" class="btn btn-primary btn-lg">Start Game</button>
+            <button type="button" id="btn-instructions" class="btn btn-secondary">Instructions</button>
+            <button type="button" id="btn-settings" class="btn btn-secondary">Settings</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-instructions" class="overlay" aria-labelledby="instructions-title" hidden>
+        <div class="overlay-card panel-card">
+          <h2 id="instructions-title">Instructions</h2>
+          <p class="subtitle">Master ballast control and read the analog manometer to survive deeper waters.</p>
           <ul class="controls-list">
             <li><kbd>W</kbd> / <kbd>&uarr;</kbd> &mdash; Ascend (Blow Ballast)</li>
             <li><kbd>S</kbd> / <kbd>&darr;</kbd> &mdash; Dive (Flood Ballast)</li>
-            <li><kbd>P</kbd> / <kbd>Esc</kbd> &mdash; Pause</li>
+            <li><kbd>P</kbd> / <kbd>Esc</kbd> &mdash; Pause / Resume</li>
           </ul>
-          <button type="button" id="btn-start" class="btn btn-primary">Launch Dive</button>
+          <div class="zone-guide">
+            <div class="zone-guide-item"><span class="zone-badge zone-safe">NOMINAL</span> Safe operating pressure</div>
+            <div class="zone-guide-item"><span class="zone-badge zone-warn">HIGH</span> Elevated depth &amp; faster scoring</div>
+            <div class="zone-guide-item"><span class="zone-badge zone-crit">CRITICAL</span> Hull takes continuous pressure damage</div>
+          </div>
+          <div class="overlay-actions">
+            <button type="button" id="btn-instructions-back" class="btn btn-primary">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-settings" class="overlay" aria-labelledby="settings-title" hidden>
+        <div class="overlay-card panel-card">
+          <h2 id="settings-title">Settings</h2>
+          <p class="subtitle">Configure instrumentation and dive parameters.</p>
+          <div class="settings-list">
+            <label class="setting-row" for="setting-difficulty">
+              <span>Dive Difficulty</span>
+              <select id="setting-difficulty" class="setting-select">
+                <option value="standard">Standard</option>
+                <option value="abyssal">Abyssal</option>
+              </select>
+            </label>
+            <label class="setting-row" for="setting-units">
+              <span>Pressure Units</span>
+              <select id="setting-units" class="setting-select">
+                <option value="atm">ATM</option>
+                <option value="psi">PSI</option>
+              </select>
+            </label>
+            <label class="setting-row" for="setting-grid">
+              <span>Depth Grid Lines</span>
+              <input type="checkbox" id="setting-grid" class="setting-toggle" checked />
+            </label>
+            <label class="setting-row" for="setting-effects">
+              <span>Lab Viewport Effects</span>
+              <input type="checkbox" id="setting-effects" class="setting-toggle" checked />
+            </label>
+          </div>
+          <div class="overlay-actions">
+            <button type="button" id="btn-settings-back" class="btn btn-primary">Back to Menu</button>
+          </div>
         </div>
       </section>
 
@@ -76,6 +130,7 @@
           <div class="overlay-actions">
             <button type="button" id="btn-resume" class="btn btn-primary">Resume</button>
             <button type="button" id="btn-restart-pause" class="btn btn-secondary">Restart</button>
+            <button type="button" id="btn-menu-pause" class="btn btn-secondary">Main Menu</button>
           </div>
         </div>
       </section>
@@ -88,14 +143,17 @@
             <div>Max Depth: <strong id="final-depth">0 m</strong></div>
             <div>Final Score: <strong id="final-score">0</strong></div>
           </div>
-          <button type="button" id="btn-restart" class="btn btn-primary">Dive Again</button>
+          <div class="overlay-actions">
+            <button type="button" id="btn-restart" class="btn btn-primary">Dive Again</button>
+            <button type="button" id="btn-menu-gameover" class="btn btn-secondary">Main Menu</button>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="status-footer">
-      <span>Phase 2 &bull; Abyssal Lab Viewport</span>
-      <span id="status-hint">Press Launch Dive to begin</span>
+      <span>Phase 3 &bull; Command Interface</span>
+      <span id="status-hint">Select Start Game to launch</span>
     </footer>
   </div>
 

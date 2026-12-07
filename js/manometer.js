@@ -17,6 +17,11 @@
 
       this.targetPressureAtm = 1.0;
       this.displayPressureAtm = 1.0;
+      this.unitLabel = "ATM";
+    }
+
+    setUnit(unit) {
+      this.unitLabel = unit === "psi" ? "PSI" : "ATM";
     }
 
     /**
@@ -121,7 +126,7 @@
       ctx.fillStyle = "#8ea4c0";
       ctx.font = "bold 11px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("ATM", cx, cy + radius * 0.45);
+      ctx.fillText(this.unitLabel, cx, cy + radius * 0.45);
 
       // Needle
       const clamped = Math.min(this.maxPressureAtm, Math.max(0, this.displayPressureAtm));

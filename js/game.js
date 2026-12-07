@@ -3,6 +3,8 @@
 
   const STATE = {
     MENU: "menu",
+    INSTRUCTIONS: "instructions",
+    SETTINGS: "settings",
     PLAYING: "playing",
     PAUSED: "paused",
     GAMEOVER: "gameover"
@@ -30,10 +32,20 @@
 
       this.overlays = {
         menu: elements.overlayMenu,
+        instructions: elements.overlayInstructions,
+        settings: elements.overlaySettings,
         pause: elements.overlayPause,
         gameover: elements.overlayGameover,
         finalDepth: elements.finalDepth,
         finalScore: elements.finalScore
+      };
+
+      this.stageWrapper = elements.stageWrapper;
+      this.settings = {
+        difficulty: "standard",
+        units: "atm",
+        showGrid: true,
+        effects: true
       };
 
       this.state = STATE.MENU;
@@ -73,7 +85,11 @@
 
         if (this.state === STATE.PLAYING) {
           this.update(dt);
-        } else if (this.state === STATE.MENU) {
+        } else if (
+          this.state === STATE.MENU ||
+          this.state === STATE.INSTRUCTIONS ||
+          this.state === STATE.SETTINGS
+        ) {
           this.background.update(dt * 0.45);
         }
         this.render();
@@ -85,6 +101,28 @@
     startNewDive() {
       this.resetWorld();
       this.setState(STATE.PLAYING);
+    }
+
+    showInstructions() {
+      this.setState(STATE.INSTRUCTIONS);
+    }
+
+    showSettings() {
+      this.setState(STATE.SETTINGS);
+    }
+
+    returnToMenu() {
+      this.resetWorld();
+      this.setState(STATE.MENU);
+    }
+
+    applySettings(nextSettings) {
+      this.settings = { ...this.settings, ...nextSettings };
+      this.manometer.setUnit(this.settings.units);
+      if (this.stageWrapper) {
+        this.stageWrapper.classList.toggle("no-effects", !this.settings.effects);
+      }
+      this.syncHud();
     }
 
     togglePause() {
@@ -99,6 +137,8 @@
       this.state = nextState;
 
       this.overlays.menu.hidden = nextState !== STATE.MENU;
+      this.overlays.instructions.hidden = nextState !== STATE.INSTRUCTIONS;
+      this.overlays.settings.hidden = nextState !== STATE.SETTINGS;
       this.overlays.pause.hidden = nextState !== STATE.PAUSED;
       this.overlays.gameover.hidden = nextState !== STATE.GAMEOVER;
 
@@ -110,17 +150,25 @@
         this.hud.statusHint.textContent = "W/Up: Ascend • S/Down: Dive • P: Pause";
       } else if (nextState === STATE.PAUSED) {
         this.hud.statusHint.textContent = "Dive paused";
+      } else if (nextState === STATE.INSTRUCTIONS) {
+        this.hud.statusHint.textContent = "Reviewing dive manual";
+      } else if (nextState === STATE.SETTINGS) {
+        this.hud.statusHint.textContent = "Adjusting laboratory settings";
       } else if (nextState === STATE.GAMEOVER) {
         this.overlays.finalDepth.textContent = `${Math.round(this.maxDepthReached)} m`;
         this.overlays.finalScore.textContent = `${Math.floor(this.score)}`;
         this.hud.statusHint.textContent = "Hull breached — press Dive Again";
       } else {
-        this.hud.statusHint.textContent = "Press Launch Dive to begin";
+        this.hud.statusHint.textContent = "Select Start Game to launch";
       }
     }
 
     handleKeyDown(code) {
       this.keys.add(code);
+      if (code === "Escape" && (this.state === STATE.INSTRUCTIONS || this.state === STATE.SETTINGS)) {
+        this.setState(STATE.MENU);
+        return;
+      }
       if (code === "KeyP" || code === "Escape") {
         this.togglePause();
       }
@@ -164,9 +212,10 @@
       // Update manometer & pressure damage
       this.manometer.update(this.sub.depth, dt);
       const zone = this.manometer.getZone();
+      const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;
       if (zone === "crit") {
         const excess = this.manometer.targetPressureAtm - this.manometer.critThresholdAtm;
-        this.sub.hull = Math.max(0, this.sub.hull - (10 + excess * 3.5) * dt);
+        this.sub.hull = Math.max(0, this.sub.hull - (10 + excess * 3.5) * damageMult * dt);
       } else if (zone === "safe" && this.sub.hull < 100) {
         // Minor surface/shallow hull stabilization
         this.sub.hull = Math.min(100, this.sub.hull + 1.5 * dt);
@@ -186,11 +235,16 @@
     }
 
     syncHud() {
-      const pressure = global.Manometer.depthToPressure(this.sub.depth);
+      const pressureAtm = global.Manometer.depthToPressure(this.sub.depth);
       const hullPct = Math.round(this.sub.hull);
 
       this.hud.depth.textContent = `${Math.round(this.sub.depth)} m`;
-      this.hud.pressure.textContent = `${pressure.toFixed(1)} ATM`;
+      if (this.settings.units === "psi") {
+        const psi = pressureAtm * 14.696;
+        this.hud.pressure.textContent = `${psi.toFixed(0)} PSI`;
+      } else {
+        this.hud.pressure.textContent = `${pressureAtm.toFixed(1)} ATM`;
+      }
       this.hud.hullText.textContent = `${hullPct}%`;
       this.hud.hullFill.style.width = `${hullPct}%`;
       this.hud.hullFill.style.backgroundColor =
@@ -207,7 +261,9 @@
       this.background.render(ctx, this.sub.depth, this.maxDepthMeters);
 
       // Depth grid lines
-      this.renderDepthGrid(ctx, w, h);
+      if (this.settings.showGrid) {
+        this.renderDepthGrid(ctx, w, h);
+      }
 
       // Submarine mapped to viewport vertical position
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (h - 140);
