@@ -62,6 +62,12 @@
         progressFill: elements.levelProgressFill
       };
 
+      this.valveButtons = {
+        portOpen: elements.valvePortBtn,
+        crossFlowOpen: elements.valveCrossBtn,
+        reliefOpen: elements.valveReliefBtn
+      };
+
       this.stageWrapper = elements.stageWrapper;
       this.sfx = new global.SoundFX();
       this.settings = {
@@ -97,7 +103,13 @@
       this.ballast = {
         leftOffsetAtm: 0,
         rightPressureAtm: 1.0,
+        sealedLeftAtm: null,
         activeHold: null // { side: "left" | "right", dir: 1 | -1 }
+      };
+      this.valves = {
+        portOpen: true,
+        crossFlowOpen: true,
+        reliefOpen: false
       };
       this.level = {
         index: 1,
@@ -119,8 +131,8 @@
       for (const u of this.utubes) {
         u.reset();
       }
-      const leftStart = global.Manometer.depthToPressure(cfg.depth);
-      this.chamber.reset(leftStart, cfg.rightAtm);
+      this.chamber.reset(global.Manometer.depthToPressure(this.sub.depth), this.ballast.rightPressureAtm);
+      this.syncValveButtons();
       this.syncLevelBanner();
       this.syncHud();
     }
@@ -155,17 +167,56 @@
         endless: false
       };
       const leftStart = global.Manometer.depthToPressure(cfg.depth);
+      this.ballast.sealedLeftAtm = null;
+      this.valves.portOpen = true;
+      this.valves.crossFlowOpen = true;
+      this.valves.reliefOpen = false;
       this.chamber.reset(leftStart, cfg.rightAtm);
+      this.syncValveButtons();
       this.syncLevelBanner();
+    }
+
+    toggleValve(key) {
+      if (this.state !== STATE.PLAYING) return;
+      if (!(key in this.valves)) return;
+
+      if (key === "portOpen") {
+        if (this.valves.portOpen) {
+          this.ballast.sealedLeftAtm = this.getSidePressures().leftPressureAtm;
+        } else {
+          this.ballast.sealedLeftAtm = null;
+        }
+      }
+
+      this.valves[key] = !this.valves[key];
+      this.sfx.playValveClick(this.valves[key] ? 1 : -1);
+      this.syncValveButtons();
+      this.syncHud();
+    }
+
+    syncValveButtons() {
+      if (!this.valveButtons) return;
+      for (const [key, btn] of Object.entries(this.valveButtons)) {
+        if (btn) {
+          btn.classList.toggle("is-open", Boolean(this.valves[key]));
+        }
+      }
     }
 
     adjustBallast(side, deltaAtm, playClick = true) {
       if (this.state !== STATE.PLAYING) return;
       if (side === "left") {
-        this.ballast.leftOffsetAtm = Math.max(
-          -15,
-          Math.min(25, this.ballast.leftOffsetAtm + deltaAtm)
-        );
+        if (!this.valves.portOpen) {
+          this.ballast.sealedLeftAtm = Math.max(
+            0.5,
+            Math.min(40, (this.ballast.sealedLeftAtm ?? 7.0) + deltaAtm * 0.5)
+          );
+        } else {
+          this.ballast.leftOffsetAtm = Math.max(
+            -15,
+            Math.min(25, this.ballast.leftOffsetAtm + deltaAtm)
+          );
+        }
       } else if (side === "right") {
         this.ballast.rightPressureAtm = Math.max(
           0.5,
@@ -188,7 +239,10 @@
 
     getSidePressures() {
       const ambient = global.Manometer.depthToPressure(this.sub.depth);
-      const leftPressureAtm = Math.max(0.5, ambient + this.ballast.leftOffsetAtm);
+      const leftPressureAtm =
+        !this.valves.portOpen && this.ballast.sealedLeftAtm !== null
+          ? this.ballast.sealedLeftAtm
+          : Math.max(0.5, ambient + this.ballast.leftOffsetAtm);
       const rightPressureAtm = this.ballast.rightPressureAtm;
       const netPressureAtm = 1.0 + Math.abs(leftPressureAtm - rightPressureAtm);
       return { leftPressureAtm, rightPressureAtm, netPressureAtm };
@@ -411,6 +465,12 @@
       }
       if (code === "KeyP" || code === "Escape") {
         this.togglePause();
+      } else if (code === "Digit1") {
+        this.toggleValve("portOpen");
+      } else if (code === "Digit2") {
+        this.toggleValve("crossFlowOpen");
+      } else if (code === "Digit3") {
+        this.toggleValve("reliefOpen");
       }
     }
 
@@ -458,12 +518,22 @@
         );
       }
 
+      // Strategic valve effects: V3 RELIEF bleeds excess right-chamber pressure;
+      // V2 CROSS gently equalizes starboard pressure toward port when open
+      if (this.valves.reliefOpen) {
+        this.ballast.rightPressureAtm += (1.0 - this.ballast.rightPressureAtm) * Math.min(1, 0.85 * dt);
+      }
+      if (this.valves.crossFlowOpen && (this.level.endless || this.level.index !== 2)) {
+        const { leftPressureAtm } = this.getSidePressures();
+        this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
+      }
+
       // Update manometer, 3 U-tube units, Level 2 linked chamber & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
 
       if (!this.level.endless && this.level.index === 2) {
-        this.chamber.update(leftPressureAtm, rightPressureAtm, dt);
+        this.chamber.update(leftPressureAtm, rightPressureAtm, dt, this.valves);
         const [pA, pMain, pB] = this.chamber.pressures;
         this.utubes[0].update(pA, pMain, dt);
         this.utubes[1].update(pMain, pB, dt);

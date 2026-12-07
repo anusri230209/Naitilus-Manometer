@@ -53,16 +53,26 @@
      * Couples Tank A to external left pressure and Tank B to external right
      * pressure while simulating hydraulic flow across all linked chambers.
      */
-    update(leftTargetAtm, rightTargetAtm, dt) {
+    update(leftTargetAtm, rightTargetAtm, dt, valves = {}) {
       this.time += dt;
+      const portOpen = valves.portOpen !== false;
+      const crossFlowOpen = valves.crossFlowOpen !== false;
+      const reliefOpen = Boolean(valves.reliefOpen);
 
-      // External ballast valves drive Tank A (left) and Tank B (right)
+      // External ballast valves drive Tank A (when Port V1 is open) and Tank B
       const portDrive = 2.6;
-      this.pressures[0] += (leftTargetAtm - this.pressures[0]) * Math.min(1, portDrive * dt);
+      if (portOpen) {
+        this.pressures[0] += (leftTargetAtm - this.pressures[0]) * Math.min(1, portDrive * dt);
+      }
       this.pressures[2] += (rightTargetAtm - this.pressures[2]) * Math.min(1, portDrive * dt);
 
-      // Coupled manifold flow: Q = k * (P_from - P_to)
-      const conductance = 1.35;
+      // Relief valve (V3) bleeds excess starboard pressure toward 1.0 ATM when open
+      if (reliefOpen) {
+        this.pressures[2] += (1.0 - this.pressures[2]) * Math.min(1, 0.9 * dt);
+      }
+
+      // Coupled manifold flow: Q = k * (P_from - P_to), gated by Cross-Flow V2
+      const conductance = crossFlowOpen ? 1.6 : 0.04;
       this.flowLeft = conductance * (this.pressures[0] - this.pressures[1]);
       this.flowRight = conductance * (this.pressures[1] - this.pressures[2]);
 

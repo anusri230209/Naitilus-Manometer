@@ -58,7 +58,10 @@
       levelTag: document.getElementById("level-tag"),
       levelTitle: document.getElementById("level-title"),
       levelDesc: document.getElementById("level-desc"),
-      levelProgressFill: document.getElementById("level-progress-fill")
+      levelProgressFill: document.getElementById("level-progress-fill"),
+      valvePortBtn: document.getElementById("btn-valve-port"),
+      valveCrossBtn: document.getElementById("btn-valve-cross"),
+      valveReliefBtn: document.getElementById("btn-valve-relief")
     });
 
     // Settings controls
@@ -155,6 +158,16 @@
     bindValve("btn-left-dec", "left", -1);
     bindValve("btn-right-inc", "right", 1);
     bindValve("btn-right-dec", "right", -1);
+
+    document.getElementById("btn-valve-port").addEventListener("click", () => {
+      game.toggleValve("portOpen");
+    });
+    document.getElementById("btn-valve-cross").addEventListener("click", () => {
+      game.toggleValve("crossFlowOpen");
+    });
+    document.getElementById("btn-valve-relief").addEventListener("click", () => {
+      game.toggleValve("reliefOpen");
+    });
 
     window.addEventListener("keydown", (event) => {
       if (["ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
