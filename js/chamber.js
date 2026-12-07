@@ -66,10 +66,10 @@
     }
 
     render(ctx, canvasWidth, canvasHeight, zone) {
-      const chamberX = 335;
-      const chamberY = 175;
-      const chamberW = 420;
-      const chamberH = 265;
+      const chamberX = 278;
+      const chamberY = 180;
+      const chamberW = 396;
+      const chamberH = 260;
 
       ctx.save();
 
@@ -90,9 +90,9 @@
 
       // Tank geometry: Left Tank (T1), Larger Central Chamber (T2), Right Tank (T3)
       const tanks = [
-        { x: chamberX + 34, y: chamberY + 42, w: 68, h: 176, label: "TANK A", level: this.levels[0] },
-        { x: chamberX + 136, y: chamberY + 34, w: 148, h: 192, label: "MAIN CHAMBER", level: this.levels[1] },
-        { x: chamberX + 318, y: chamberY + 42, w: 68, h: 176, label: "TANK B", level: this.levels[2] }
+        { x: chamberX + 24, y: chamberY + 42, w: 68, h: 174, label: "TANK A", level: this.levels[0] },
+        { x: chamberX + 124, y: chamberY + 34, w: 148, h: 188, label: "MAIN CHAMBER", level: this.levels[1] },
+        { x: chamberX + 304, y: chamberY + 42, w: 68, h: 174, label: "TANK B", level: this.levels[2] }
       ];
 
       // Connecting manifold pipes between Tank A <-> Main Chamber <-> Tank B

@@ -7,10 +7,12 @@
    * as hydrostatic pressure changes with depth.
    */
   class UTubeManometer {
-    constructor(canvas, deltaReadoutEl) {
+    constructor(canvas, deltaReadoutEl, options = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.deltaReadoutEl = deltaReadoutEl;
+      this.leftLabel = options.leftLabel || "SEA";
+      this.rightLabel = options.rightLabel || "REF";
 
       this.maxPressureAtm = 40;
       this.warnThresholdAtm = 24;
@@ -61,23 +63,23 @@
       const h = this.canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      const leftX = w * 0.31;
-      const rightX = w * 0.69;
-      const tubeRadius = 11;
-      const topY = 26;
-      const bendY = h - 36;
+      const leftX = w * 0.3;
+      const rightX = w * 0.7;
+      const tubeRadius = Math.max(7, Math.round(w * 0.095));
+      const topY = 24;
+      const bendY = h - 30;
       const bendRadius = (rightX - leftX) / 2;
       const centerX = w / 2;
 
       // Graduated scale between the two columns
-      this.renderScale(ctx, centerX, topY + 12, bendY - 12);
+      this.renderScale(ctx, centerX, topY + 10, bendY - 10);
 
       // Column labels
       ctx.fillStyle = "#8ea4c0";
-      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("SEA", leftX, 14);
-      ctx.fillText("REF", rightX, 14);
+      ctx.fillText(this.leftLabel, leftX, 14);
+      ctx.fillText(this.rightLabel, rightX, 14);
 
       // Outer glass tube path
       const drawTubePath = (inset = 0) => {

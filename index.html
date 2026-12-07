@@ -68,11 +68,25 @@
         </div>
       </div>
 
-      <aside class="utube-panel" id="utube-panel" aria-label="U-Tube Manometer and Ballast Controls">
+      <aside class="utube-panel" id="utube-panel" aria-label="U-Tube Manometer Array and Ballast Controls">
         <div class="utube-bezel">
-          <div class="utube-title">U-TUBE #1</div>
-          <canvas id="utube-canvas" width="128" height="220" aria-label="U-Tube Differential Pressure Columns"></canvas>
-          <div class="utube-readout" id="utube-delta">&Delta;P 0.0 ATM</div>
+          <div class="utube-rack">
+            <div class="utube-unit">
+              <div class="utube-title">U-TUBE #1</div>
+              <canvas id="utube-canvas-1" class="utube-canvas" width="96" height="175" aria-label="U-Tube 1 Hull Differential"></canvas>
+              <div class="utube-readout" id="utube-delta-1">&Delta;P 0.0</div>
+            </div>
+            <div class="utube-unit">
+              <div class="utube-title">U-TUBE #2</div>
+              <canvas id="utube-canvas-2" class="utube-canvas" width="96" height="175" aria-label="U-Tube 2 Trim Differential"></canvas>
+              <div class="utube-readout" id="utube-delta-2">&Delta;P 0.0</div>
+            </div>
+            <div class="utube-unit">
+              <div class="utube-title">U-TUBE #3</div>
+              <canvas id="utube-canvas-3" class="utube-canvas" width="96" height="175" aria-label="U-Tube 3 Manifold Differential"></canvas>
+              <div class="utube-readout" id="utube-delta-3">&Delta;P 0.0</div>
+            </div>
+          </div>
           <div class="ballast-controls" aria-label="Interactive Ballast Controls">
             <div class="ballast-side">
               <span class="ballast-label">LEFT</span>
@@ -207,7 +221,7 @@
     </main>
 
     <footer class="status-footer">
-      <span>Phase 9 &bull; Level 2 Connected Chamber</span>
+      <span>Phase 10 &bull; Three U-Tube Units</span>
       <span id="status-hint">Select Start Game to launch</span>
     </footer>
   </div>

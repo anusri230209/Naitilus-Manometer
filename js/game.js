@@ -19,10 +19,20 @@
         elements.manometerCanvas,
         elements.manometerZone
       );
-      this.utube = new global.UTubeManometer(
-        elements.utubeCanvas,
-        elements.utubeDelta
-      );
+      this.utubes = [
+        new global.UTubeManometer(elements.utubeCanvas1, elements.utubeDelta1, {
+          leftLabel: "SEA",
+          rightLabel: "REF"
+        }),
+        new global.UTubeManometer(elements.utubeCanvas2, elements.utubeDelta2, {
+          leftLabel: "FORE",
+          rightLabel: "AFT"
+        }),
+        new global.UTubeManometer(elements.utubeCanvas3, elements.utubeDelta3, {
+          leftLabel: "AUX",
+          rightLabel: "LAB"
+        })
+      ];
 
       this.hud = {
         depth: elements.hudDepth,
@@ -106,7 +116,9 @@
       this.score = 0;
       this.elapsed = 0;
       this.manometer.reset();
-      this.utube.reset();
+      for (const u of this.utubes) {
+        u.reset();
+      }
       this.chamber.reset();
       this.syncLevelBanner();
       this.syncHud();
@@ -440,10 +452,20 @@
         );
       }
 
-      // Update manometer, U-tube columns, Level 2 chamber & pressure damage
+      // Update manometer, 3 U-tube units, Level 2 chamber & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
-      this.utube.update(leftPressureAtm, rightPressureAtm, dt);
+      this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt);
+      this.utubes[1].update(
+        leftPressureAtm + this.sub.tilt * 8,
+        rightPressureAtm - this.sub.tilt * 4,
+        dt
+      );
+      this.utubes[2].update(
+        (leftPressureAtm + rightPressureAtm) * 0.5 + 1.5,
+        1.0 + this.sub.depth * 0.08,
+        dt
+      );
       if (!this.level.endless && this.level.index === 2) {
         this.chamber.update(leftPressureAtm, rightPressureAtm, dt);
       }
@@ -548,7 +570,9 @@
       }
 
       this.manometer.render();
-      this.utube.render();
+      for (const u of this.utubes) {
+        u.render();
+      }
     }
 
     renderCelebration(ctx, w, h) {
