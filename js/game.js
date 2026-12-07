@@ -283,14 +283,23 @@
       }
 
       if (zone === "crit") {
+        // Central gauge reached the redline before all units were balanced
         this.level.redlineCrossed = true;
         this.level.holdTime = 0;
+        this.sub.hull = 0;
+        const summary = document.getElementById("gameover-summary");
+        if (summary) {
+          summary.textContent =
+            "Central pressure gauge hit the redline before all units were balanced.";
+        }
       } else {
-        const diff = Math.abs(leftPressureAtm - rightPressureAtm);
+        const allUtubesBalanced = this.utubes.every((u) =>
+          u.isBalanced(this.level.toleranceAtm)
+        );
         const balanced =
           this.level.index === 2
-            ? diff <= this.level.toleranceAtm && this.chamber.isBalanced(this.level.toleranceAtm + 0.2)
-            : diff <= this.level.toleranceAtm;
+            ? allUtubesBalanced && this.chamber.isBalanced(this.level.toleranceAtm + 0.2)
+            : allUtubesBalanced;
         if (balanced) {
           this.level.holdTime = Math.min(
             this.level.requiredHold,
@@ -555,23 +564,26 @@
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
 
+      const tol = this.level.toleranceAtm;
       if (!this.level.endless && this.level.index === 2) {
         this.chamber.update(leftPressureAtm, rightPressureAtm, dt, this.valves);
         const [pA, pMain, pB] = this.chamber.pressures;
-        this.utubes[0].update(pA, pMain, dt);
-        this.utubes[1].update(pMain, pB, dt);
-        this.utubes[2].update(pA, pB, dt);
+        this.utubes[0].update(pA, pMain, dt, tol);
+        this.utubes[1].update(pMain, pB, dt, tol);
+        this.utubes[2].update(pA, pB, dt, tol);
       } else {
-        this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt);
+        this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt, tol);
         this.utubes[1].update(
           leftPressureAtm + this.sub.tilt * 8,
           rightPressureAtm - this.sub.tilt * 4,
-          dt
+          dt,
+          tol
         );
         this.utubes[2].update(
-          (leftPressureAtm + rightPressureAtm) * 0.5 + 1.5,
-          1.0 + this.sub.depth * 0.08,
-          dt
+          (leftPressureAtm + rightPressureAtm) * 0.5,
+          this.valves.crossFlowOpen ? rightPressureAtm : rightPressureAtm + 2.0,
+          dt,
+          tol
         );
       }
       const zone = this.manometer.getZone();

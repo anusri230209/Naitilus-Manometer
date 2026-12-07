@@ -28,13 +28,19 @@
       this.targetNormalized = 0;
       this.displayNormalized = 0;
       this.velocity = 0;
+      this.lastDeltaAtm = 0;
       this.updateReadout(0);
       this.render();
     }
 
-    update(leftPressureAtm, rightPressureAtm, dt) {
+    isBalanced(toleranceAtm = 0.6) {
+      return Math.abs(this.lastDeltaAtm || 0) <= toleranceAtm;
+    }
+
+    update(leftPressureAtm, rightPressureAtm, dt, toleranceAtm = 0.6) {
       this.time += dt;
       const deltaAtm = leftPressureAtm - rightPressureAtm;
+      this.lastDeltaAtm = deltaAtm;
       const maxSpan = this.maxPressureAtm - 1.0;
       this.targetNormalized = Math.max(-1, Math.min(1, deltaAtm / maxSpan));
 
@@ -48,13 +54,17 @@
         Math.max(-1.05, this.displayNormalized + this.velocity * dt)
       );
 
-      this.updateReadout(deltaAtm);
+      this.updateReadout(deltaAtm, toleranceAtm);
     }
 
-    updateReadout(deltaAtm) {
+    updateReadout(deltaAtm, toleranceAtm = 0.6) {
       if (!this.deltaReadoutEl) return;
       const sign = deltaAtm > 0.05 ? "+" : "";
-      this.deltaReadoutEl.textContent = `ΔP ${sign}${deltaAtm.toFixed(1)} ATM`;
+      this.deltaReadoutEl.textContent = `ΔP ${sign}${deltaAtm.toFixed(1)}`;
+      this.deltaReadoutEl.classList.toggle(
+        "is-balanced",
+        Math.abs(deltaAtm) <= toleranceAtm
+      );
     }
 
     render() {

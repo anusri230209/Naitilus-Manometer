@@ -320,6 +320,12 @@ body {
   white-space: nowrap;
 }
 
+.utube-readout.is-balanced {
+  color: var(--zone-safe);
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(34, 197, 94, 0.14);
+}
+
 /* Interactive Ballast Valve Controls */
 .ballast-controls {
   display: flex;
