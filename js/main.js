@@ -39,6 +39,7 @@
       utubeDelta2: document.getElementById("utube-delta-2"),
       utubeCanvas3: document.getElementById("utube-canvas-3"),
       utubeDelta3: document.getElementById("utube-delta-3"),
+      utubeSummary: document.getElementById("utube-summary"),
       stageWrapper: document.querySelector(".stage-wrapper"),
       hudDepth: document.getElementById("hud-depth"),
       hudPressure: document.getElementById("hud-pressure"),

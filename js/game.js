@@ -33,6 +33,7 @@
           rightLabel: "LAB"
         })
       ];
+      this.utubeSummaryEl = elements.utubeSummary;
 
       this.hud = {
         depth: elements.hudDepth,
@@ -289,7 +290,32 @@
     }
 
     updateLevelProgression(leftPressureAtm, rightPressureAtm, zone, dt) {
-      if (this.level.endless) return;
+      if (this.level.endless) {
+        if (zone === "crit") {
+          this.sub.hull = 0;
+          const summary = document.getElementById("gameover-summary");
+          if (summary) {
+            summary.textContent =
+              "Central pressure gauge hit the redline while managing U-tube columns.";
+          }
+          return;
+        }
+        const allBalanced = this.utubes.every((u) => u.isBalanced(this.level.toleranceAtm));
+        if (allBalanced) {
+          this.level.holdTime = Math.min(3.0, this.level.holdTime + dt);
+          if (this.level.holdTime >= 3.0) {
+            this.level.holdTime = 0;
+            this.score += 500;
+            this.scorePopTimer = 0.8;
+            this.sfx.playLevelComplete();
+            this.triggerCelebration("ALL COLUMNS BALANCED!", "+500 SURVIVAL BONUS", false);
+          }
+        } else {
+          this.level.holdTime = Math.max(0, this.level.holdTime - dt);
+        }
+        this.syncLevelBanner();
+        return;
+      }
 
       if (this.level.completed) {
         if (this.level.completeBannerTimer > 0) {
@@ -409,11 +435,20 @@
       const b = this.levelBanner;
       if (!b || !b.root) return;
 
-      const visible =
-        this.state === STATE.PLAYING &&
-        (!this.level.endless || this.level.completeBannerTimer > 0);
+      const visible = this.state === STATE.PLAYING;
       b.root.hidden = !visible;
       if (!visible) return;
+
+      if (this.level.endless) {
+        b.timer.hidden = true;
+        b.root.className = this.manometer.getZone() === "warn" ? "level-banner is-warn" : "level-banner";
+        b.tag.textContent = "ABYSSAL";
+        b.title.textContent = "Manage All 3 U-Tubes";
+        b.desc.textContent =
+          "Keep all U-tube columns balanced while keeping central pressure below the redline.";
+        b.progressFill.style.width = `${Math.round((this.level.holdTime / 3.0) * 100)}%`;
+        return;
+      }
 
       if (b.timer) {
         if (this.level.timeRemaining !== null && !this.level.completed) {
@@ -439,19 +474,6 @@
       const zone = this.manometer.getZone();
       const pct = Math.round((this.level.holdTime / this.level.requiredHold) * 100);
       b.progressFill.style.width = `${pct}%`;
-
-      if (this.level.timeRemaining !== null) {
-        this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
-        if (this.level.timeRemaining <= 0) {
-          this.sub.hull = 0;
-          const summary = document.getElementById("gameover-summary");
-          if (summary) {
-            summary.textContent = `Level ${this.level.index} timer expired before all units were balanced.`;
-          }
-          this.syncLevelBanner();
-          return;
-        }
-      }
 
       if (zone === "crit") {
         b.root.className = "level-banner is-warn";
@@ -740,6 +762,17 @@
         hullPct > 55 ? "#22c55e" : hullPct > 25 ? "#f59e0b" : "#ef4444";
       this.hud.score.textContent = `${Math.floor(this.score)}`;
       this.hud.score.classList.toggle("score-pop", this.scorePopTimer > 0);
+
+      if (this.utubeSummaryEl && this.utubes) {
+        const tol = this.level ? this.level.toleranceAtm : 0.6;
+        const balancedCount = this.utubes.filter((u) => u.isBalanced(tol)).length;
+        const zone = this.manometer.getZone();
+        this.utubeSummaryEl.textContent = `COLUMNS: ${balancedCount} / 3 BALANCED`;
+        this.utubeSummaryEl.classList.toggle(
+          "is-all-balanced",
+          balancedCount === 3 && zone !== "crit"
+        );
+      }
     }
 
     render() {
