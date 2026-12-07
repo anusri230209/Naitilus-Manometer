@@ -44,6 +44,14 @@
         finalScore: elements.finalScore
       };
 
+      this.levelBanner = {
+        root: elements.levelBanner,
+        tag: elements.levelTag,
+        title: elements.levelTitle,
+        desc: elements.levelDesc,
+        progressFill: elements.levelProgressFill
+      };
+
       this.stageWrapper = elements.stageWrapper;
       this.settings = {
         difficulty: "standard",
@@ -68,7 +76,7 @@
     resetWorld() {
       this.sub = {
         x: 220,
-        depth: 20, // meters
+        depth: 60, // Level 1 starts at 60m (7.0 ATM) for clear column imbalance
         vy: 0,     // m/s
         hull: 100, // %
         tilt: 0
@@ -78,11 +86,20 @@
         rightPressureAtm: 1.0,
         activeHold: null // { side: "left" | "right", dir: 1 | -1 }
       };
+      this.level1 = {
+        active: true,
+        completed: false,
+        holdTime: 0,
+        requiredHold: 1.5,
+        redlineCrossed: false,
+        completeBannerTimer: 0
+      };
       this.maxDepthReached = this.sub.depth;
       this.score = 0;
       this.elapsed = 0;
       this.manometer.reset();
       this.utube.reset();
+      this.syncLevelBanner();
       this.syncHud();
     }
 
@@ -116,6 +133,78 @@
       const rightPressureAtm = this.ballast.rightPressureAtm;
       const netPressureAtm = 1.0 + Math.abs(leftPressureAtm - rightPressureAtm);
       return { leftPressureAtm, rightPressureAtm, netPressureAtm };
+    }
+
+    updateLevel1(leftPressureAtm, rightPressureAtm, zone, dt) {
+      if (this.level1.completed) {
+        if (this.level1.completeBannerTimer > 0) {
+          this.level1.completeBannerTimer = Math.max(0, this.level1.completeBannerTimer - dt);
+          this.syncLevelBanner();
+        }
+        return;
+      }
+
+      if (zone === "crit") {
+        this.level1.redlineCrossed = true;
+        this.level1.holdTime = 0;
+      } else {
+        const diff = Math.abs(leftPressureAtm - rightPressureAtm);
+        if (diff <= 0.6) {
+          this.level1.holdTime = Math.min(
+            this.level1.requiredHold,
+            this.level1.holdTime + dt
+          );
+          if (this.level1.holdTime >= this.level1.requiredHold) {
+            this.level1.completed = true;
+            this.level1.active = false;
+            this.level1.completeBannerTimer = 3.5;
+            this.score += this.level1.redlineCrossed ? 100 : 250;
+          }
+        } else {
+          this.level1.holdTime = Math.max(0, this.level1.holdTime - dt * 1.5);
+        }
+      }
+
+      this.syncLevelBanner();
+    }
+
+    syncLevelBanner() {
+      const b = this.levelBanner;
+      if (!b || !b.root) return;
+
+      const visible =
+        this.state === STATE.PLAYING &&
+        (this.level1.active || this.level1.completeBannerTimer > 0);
+      b.root.hidden = !visible;
+      if (!visible) return;
+
+      if (this.level1.completed) {
+        b.root.className = "level-banner is-complete";
+        b.tag.textContent = "COMPLETE";
+        b.title.textContent = "Columns Equalized";
+        b.desc.textContent = this.level1.redlineCrossed
+          ? "Equalized! (+100 pts — try staying out of the redline next time)"
+          : "Perfect balance without crossing the redline! (+250 pts)";
+        b.progressFill.style.width = "100%";
+        return;
+      }
+
+      const zone = this.manometer.getZone();
+      const pct = Math.round((this.level1.holdTime / this.level1.requiredHold) * 100);
+      b.progressFill.style.width = `${pct}%`;
+
+      if (zone === "crit") {
+        b.root.className = "level-banner is-warn";
+        b.tag.textContent = "REDLINE";
+        b.title.textContent = "Pressure Too High!";
+        b.desc.textContent = "Redline crossed! Ease ballast pressure and equalize both columns.";
+      } else {
+        b.root.className = "level-banner";
+        b.tag.textContent = "LEVEL 1";
+        b.title.textContent = "Equalize Columns";
+        b.desc.textContent =
+          "Use LEFT / RIGHT + / − valves to level both U-tube columns without crossing the redline.";
+      }
     }
 
     startLoop() {
@@ -187,6 +276,7 @@
       this.hud.pauseBtn.disabled =
         nextState !== STATE.PLAYING && nextState !== STATE.PAUSED;
       this.hud.pauseBtn.textContent = nextState === STATE.PAUSED ? "Resume" : "Pause";
+      this.syncLevelBanner();
 
       if (nextState === STATE.PLAYING) {
         this.hud.statusHint.textContent = "W/Up: Ascend • S/Down: Dive • P: Pause";
@@ -272,6 +362,9 @@
         // Minor surface/shallow hull stabilization
         this.sub.hull = Math.min(100, this.sub.hull + 1.5 * dt);
       }
+
+      // Level 1 equalization tutorial progression
+      this.updateLevel1(leftPressureAtm, rightPressureAtm, zone, dt);
 
       // Score increases faster at deeper safe/warning depths
       this.score += (10 + this.sub.depth * 0.15) * dt;
