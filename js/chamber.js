@@ -2,10 +2,9 @@
   "use strict";
 
   /**
-   * ConnectedTanksChamber renders Level 2's larger underwater chamber
-   * with three hydraulically linked tanks (Tank A <-> Main Chamber <-> Tank B).
-   * Changing pressure in any tank drives directional flow through the manifold
-   * pipes into the linked chambers.
+   * ConnectedTanksChamber renders an underwater pressurized chamber housing
+   * with either 3 (Level 2) or 5 (Level 3) hydraulically interconnected
+   * pressure chambers linked by manifold pipes with directional flow.
    */
   class ConnectedTanksChamber {
     constructor() {
@@ -13,15 +12,13 @@
       this.maxPressureAtm = 40;
       this.critThresholdAtm = 32;
 
-      // Pressures (ATM) and relative hydraulic capacities of the 3 linked tanks
+      this.count = 3;
       this.pressures = [17.0, 9.0, 1.0];
       this.capacities = [1.0, 2.2, 1.0];
+      this.labels = ["TANK A", "MAIN", "TANK B"];
       this.levels = [0.42, 0.22, 0.05];
-      this.flowLeft = 0;
-      this.flowRight = 0;
-
-      this.flowDotsLeft = this.createFlowDots(9);
-      this.flowDotsRight = this.createFlowDots(9);
+      this.flows = [0, 0];
+      this.flowDots = [this.createFlowDots(8), this.createFlowDots(8)];
     }
 
     createFlowDots(count) {
@@ -32,16 +29,28 @@
       return dots;
     }
 
-    reset(initialLeftAtm = 17.0, initialRightAtm = 1.0) {
-      const mid = (initialLeftAtm + initialRightAtm) * 0.5;
-      this.pressures = [initialLeftAtm, mid, initialRightAtm];
-      this.flowLeft = 0;
-      this.flowRight = 0;
+    reset(initialPressures = [17.0, 9.0, 1.0]) {
+      this.count = initialPressures.length;
+      this.pressures = [...initialPressures];
+
+      if (this.count === 5) {
+        this.capacities = [1.0, 1.4, 1.8, 1.4, 1.0];
+        this.labels = ["C1 PORT", "C2 FORE", "C3 CORE", "C4 AFT", "C5 STBD"];
+      } else {
+        this.capacities = [1.0, 2.2, 1.0];
+        this.labels = ["TANK A", "MAIN CHAMBER", "TANK B"];
+      }
+
+      this.levels = new Array(this.count).fill(0.2);
+      this.flows = new Array(this.count - 1).fill(0);
+      this.flowDots = Array.from({ length: this.count - 1 }, () =>
+        this.createFlowDots(this.count === 5 ? 6 : 9)
+      );
       this.syncLevels();
     }
 
     syncLevels() {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < this.count; i++) {
         this.levels[i] = Math.min(
           0.94,
           Math.max(0.06, this.pressures[i] / this.maxPressureAtm)
@@ -50,8 +59,8 @@
     }
 
     /**
-     * Couples Tank A to external left pressure and Tank B to external right
-     * pressure while simulating hydraulic flow across all linked chambers.
+     * Drives outer chambers from external ballast valves and simulates
+     * coupled hydraulic flow across all adjacent interconnected chambers.
      */
     update(leftTargetAtm, rightTargetAtm, dt, valves = {}) {
       this.time += dt;
@@ -59,64 +68,59 @@
       const crossFlowOpen = valves.crossFlowOpen !== false;
       const reliefOpen = Boolean(valves.reliefOpen);
 
-      // External ballast valves drive Tank A (when Port V1 is open) and Tank B
+      const lastIdx = this.count - 1;
       const portDrive = 2.6;
       if (portOpen) {
         this.pressures[0] += (leftTargetAtm - this.pressures[0]) * Math.min(1, portDrive * dt);
       }
-      this.pressures[2] += (rightTargetAtm - this.pressures[2]) * Math.min(1, portDrive * dt);
+      this.pressures[lastIdx] +=
+        (rightTargetAtm - this.pressures[lastIdx]) * Math.min(1, portDrive * dt);
 
-      // Relief valve (V3) bleeds excess starboard pressure toward 1.0 ATM when open
       if (reliefOpen) {
-        this.pressures[2] += (1.0 - this.pressures[2]) * Math.min(1, 0.9 * dt);
+        this.pressures[lastIdx] += (1.0 - this.pressures[lastIdx]) * Math.min(1, 0.9 * dt);
       }
 
-      // Coupled manifold flow: Q = k * (P_from - P_to), gated by Cross-Flow V2
+      // Coupled manifold flow across every adjacent pair of chambers
       const conductance = crossFlowOpen ? 1.6 : 0.04;
-      this.flowLeft = conductance * (this.pressures[0] - this.pressures[1]);
-      this.flowRight = conductance * (this.pressures[1] - this.pressures[2]);
+      for (let i = 0; i < this.count - 1; i++) {
+        this.flows[i] = conductance * (this.pressures[i] - this.pressures[i + 1]);
+      }
 
-      // Apply flow to linked chambers inversely proportional to capacity
-      this.pressures[0] -= (this.flowLeft / this.capacities[0]) * dt;
-      this.pressures[1] += ((this.flowLeft - this.flowRight) / this.capacities[1]) * dt;
-      this.pressures[2] += (this.flowRight / this.capacities[2]) * dt;
-
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < this.count; i++) {
+        const inflow = i > 0 ? this.flows[i - 1] : 0;
+        const outflow = i < this.count - 1 ? this.flows[i] : 0;
+        this.pressures[i] += ((inflow - outflow) / this.capacities[i]) * dt;
         this.pressures[i] = Math.min(this.maxPressureAtm, Math.max(0.5, this.pressures[i]));
       }
 
       this.syncLevels();
 
-      // Animate manifold pipe dots in the actual direction of flow
-      const advanceDots = (dots, flow) => {
+      for (let i = 0; i < this.flows.length; i++) {
+        const flow = this.flows[i];
         const dir = flow >= 0 ? 1 : -1;
         const speed = dir * (0.15 + Math.min(1.6, Math.abs(flow) * 0.09));
-        for (const dot of dots) {
+        for (const dot of this.flowDots[i]) {
           dot.t = (dot.t + speed * dt + 1) % 1;
         }
-      };
-
-      advanceDots(this.flowDotsLeft, this.flowLeft);
-      advanceDots(this.flowDotsRight, this.flowRight);
+      }
     }
 
     isBalanced(toleranceAtm = 0.7) {
-      return (
-        Math.abs(this.pressures[0] - this.pressures[1]) <= toleranceAtm &&
-        Math.abs(this.pressures[1] - this.pressures[2]) <= toleranceAtm
-      );
+      const minP = Math.min(...this.pressures);
+      const maxP = Math.max(...this.pressures);
+      return maxP - minP <= toleranceAtm;
     }
 
     render(ctx, canvasWidth, canvasHeight, zone) {
-      const chamberX = 278;
+      const isFive = this.count === 5;
+      const chamberX = isFive ? 266 : 278;
       const chamberY = 180;
-      const chamberW = 396;
+      const chamberW = isFive ? 414 : 396;
       const chamberH = 260;
 
       ctx.save();
 
-      // Larger underwater chamber outer hull frame
-      ctx.fillStyle = "rgba(6, 16, 32, 0.78)";
+      ctx.fillStyle = "rgba(6, 16, 32, 0.8)";
       ctx.strokeStyle =
         zone === "crit" ? "rgba(239, 68, 68, 0.7)" : "rgba(56, 189, 248, 0.42)";
       ctx.lineWidth = 2;
@@ -124,57 +128,82 @@
       ctx.fill();
       ctx.stroke();
 
-      // Chamber header label
       ctx.fillStyle = "#e5be67";
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("CHAMBER BAY 02 • LINKED MANIFOLD TANKS", chamberX + 16, chamberY + 20);
+      ctx.fillText(
+        isFive
+          ? "CHAMBER BAY 03 • 5 INTERCONNECTED CHAMBERS"
+          : "CHAMBER BAY 02 • LINKED MANIFOLD TANKS",
+        chamberX + 16,
+        chamberY + 20
+      );
 
-      // Tank geometry: Tank A (left), Main Chamber (center), Tank B (right)
-      const tanks = [
-        { x: chamberX + 24, y: chamberY + 42, w: 68, h: 174, label: "TANK A", level: this.levels[0], atm: this.pressures[0] },
-        { x: chamberX + 124, y: chamberY + 34, w: 148, h: 188, label: "MAIN CHAMBER", level: this.levels[1], atm: this.pressures[1] },
-        { x: chamberX + 304, y: chamberY + 42, w: 68, h: 174, label: "TANK B", level: this.levels[2], atm: this.pressures[2] }
-      ];
-
-      // Connecting manifold pipes with directional flow particles
+      const tanks = this.buildTankLayout(chamberX, chamberY, chamberW);
       const pipeY = chamberY + 190;
-      this.renderManifoldPipe(
-        ctx,
-        tanks[0].x + tanks[0].w,
-        pipeY,
-        tanks[1].x,
-        14,
-        this.flowDotsLeft,
-        zone
-      );
-      this.renderManifoldPipe(
-        ctx,
-        tanks[1].x + tanks[1].w,
-        pipeY,
-        tanks[2].x,
-        14,
-        this.flowDotsRight,
-        zone
-      );
 
-      // Draw each tank with liquid column, brass frame & live pressure
-      for (const tank of tanks) {
-        this.renderTank(ctx, tank, zone);
+      for (let i = 0; i < tanks.length - 1; i++) {
+        this.renderManifoldPipe(
+          ctx,
+          tanks[i].x + tanks[i].w,
+          pipeY,
+          tanks[i + 1].x,
+          isFive ? 11 : 14,
+          this.flowDots[i],
+          zone
+        );
       }
 
-      // Status footer inside chamber
+      for (const tank of tanks) {
+        this.renderTank(ctx, tank, zone, isFive);
+      }
+
       const balanced = this.isBalanced();
       ctx.textAlign = "center";
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.fillStyle = balanced ? "#22c55e" : "#8ea4c0";
       ctx.fillText(
-        balanced ? "LINKED CHAMBERS EQUALIZED" : "LINKED FLOW ACTIVE — EQUALIZE ALL 3 TANKS",
+        balanced
+          ? "ALL INTERCONNECTED CHAMBERS EQUALIZED"
+          : `LINKED FLOW ACTIVE — EQUALIZE ALL ${this.count} CHAMBERS`,
         chamberX + chamberW / 2,
         chamberY + chamberH - 12
       );
 
       ctx.restore();
+    }
+
+    buildTankLayout(chamberX, chamberY, chamberW) {
+      if (this.count === 5) {
+        const padX = 16;
+        const gap = 14;
+        const tankW = 58;
+        const coreW = 74;
+        const widths = [tankW, tankW, coreW, tankW, tankW];
+        const totalW = widths.reduce((a, b) => a + b, 0) + gap * 4;
+        let curX = chamberX + (chamberW - totalW) / 2;
+
+        return widths.map((w, idx) => {
+          const isCore = idx === 2;
+          const tank = {
+            x: curX,
+            y: chamberY + (isCore ? 34 : 42),
+            w,
+            h: isCore ? 188 : 174,
+            label: this.labels[idx],
+            level: this.levels[idx],
+            atm: this.pressures[idx]
+          };
+          curX += w + gap;
+          return tank;
+        });
+      }
+
+      return [
+        { x: chamberX + 24, y: chamberY + 42, w: 68, h: 174, label: this.labels[0], level: this.levels[0], atm: this.pressures[0] },
+        { x: chamberX + 124, y: chamberY + 34, w: 148, h: 188, label: this.labels[1], level: this.levels[1], atm: this.pressures[1] },
+        { x: chamberX + 304, y: chamberY + 42, w: 68, h: 174, label: this.labels[2], level: this.levels[2], atm: this.pressures[2] }
+      ];
     }
 
     renderManifoldPipe(ctx, x1, y, x2, height, dots, zone) {
@@ -186,23 +215,20 @@
       ctx.fillRect(x1, top, x2 - x1, height);
       ctx.strokeRect(x1, top, x2 - x1, height);
 
-      // Flowing fluid dots inside the connecting pipe
       ctx.fillStyle = zone === "crit" ? "#fca5a5" : "#7dd3fc";
       for (const dot of dots) {
-        const dx = x1 + 4 + dot.t * (x2 - x1 - 8);
+        const dx = x1 + 3 + dot.t * (x2 - x1 - 6);
         ctx.beginPath();
-        ctx.arc(dx, y, 2.2, 0, Math.PI * 2);
+        ctx.arc(dx, y, 2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    renderTank(ctx, tank, zone) {
-      // Tank interior
+    renderTank(ctx, tank, zone, compact) {
       ctx.fillStyle = "rgba(4, 12, 24, 0.92)";
       this.roundRect(ctx, tank.x, tank.y, tank.w, tank.h, 8);
       ctx.fill();
 
-      // Liquid fill clipped to tank interior
       ctx.save();
       this.roundRect(ctx, tank.x + 2, tank.y + 2, tank.w - 4, tank.h - 4, 6);
       ctx.clip();
@@ -225,27 +251,24 @@
       ctx.fillStyle = grad;
       ctx.fillRect(tank.x, liquidY, tank.w, fillH + 2);
 
-      // Meniscus highlight
       ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
       ctx.fillRect(tank.x, liquidY, tank.w, 2.5);
 
       ctx.restore();
 
-      // Tank glass & brass border
       ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
       ctx.lineWidth = 1.5;
       this.roundRect(ctx, tank.x, tank.y, tank.w, tank.h, 8);
       ctx.stroke();
 
-      // Tank label & live ATM readout
       ctx.fillStyle = "#cbd5e1";
-      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.font = compact ? "700 9px Segoe UI, sans-serif" : "700 10px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(tank.label, tank.x + tank.w / 2, tank.y + 15);
 
       ctx.fillStyle = "#7dd3fc";
-      ctx.font = "700 10px Segoe UI, sans-serif";
-      ctx.fillText(`${tank.atm.toFixed(1)} ATM`, tank.x + tank.w / 2, tank.y + 30);
+      ctx.font = compact ? "700 9px Segoe UI, sans-serif" : "700 10px Segoe UI, sans-serif";
+      ctx.fillText(`${tank.atm.toFixed(1)}`, tank.x + tank.w / 2, tank.y + 29);
     }
 
     roundRect(ctx, x, y, w, h, r) {
