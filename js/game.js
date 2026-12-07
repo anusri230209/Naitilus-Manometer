@@ -166,7 +166,8 @@
       const configs = {
         1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5, timeLimit: null, adj: isAbyssal ? 20 : 24 },
         2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0, timeLimit: level2Time, adj: isAbyssal ? 16 : 20 },
-        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: isAbyssal ? 32 : 40, adj: isAbyssal ? 14 : 16 }
+        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: isAbyssal ? 32 : 40, adj: isAbyssal ? 14 : 16 },
+        4: { depth: 255, rightAtm: 2.0, title: "Final Convergence", tolerance: 0.35, hold: 3.0, timeLimit: isAbyssal ? 30 : 38, adj: isAbyssal ? 14 : 16 }
       };
       const cfg = configs[levelIndex];
       if (!cfg) {
@@ -202,9 +203,11 @@
       this.valves.crossFlowOpen = true;
       this.valves.reliefOpen = false;
       this.chamber.reset(
-        levelIndex === 3
-          ? [leftStart, 21.5, 14.0, 7.5, cfg.rightAtm]
-          : [leftStart, (leftStart + cfg.rightAtm) * 0.5, cfg.rightAtm]
+        levelIndex === 4
+          ? [leftStart, 21.0, 14.5, 8.0, cfg.rightAtm]
+          : levelIndex === 3
+            ? [leftStart, 21.5, 14.0, 7.5, cfg.rightAtm]
+            : [leftStart, (leftStart + cfg.rightAtm) * 0.5, cfg.rightAtm]
       );
       this.crushingDepth.reset();
       this.syncValveButtons();
@@ -308,7 +311,7 @@
       const rightPressureAtm = this.ballast.rightPressureAtm;
 
       let netPressureAtm;
-      if (!this.level.endless && (this.level.index === 2 || this.level.index === 3) && this.chamber) {
+      if (!this.level.endless && this.level.index >= 2 && this.chamber) {
         const ps = this.chamber.pressures;
         const spread = Math.max(...ps) - Math.min(...ps);
         const avgLoad = ps.reduce((a, b) => a + b, 0) / ps.length;
@@ -391,7 +394,7 @@
           u.isBalanced(this.level.toleranceAtm)
         );
         const balanced =
-          this.level.index === 2 || this.level.index === 3
+          this.level.index >= 2
             ? allUtubesBalanced && this.chamber.isBalanced(this.level.toleranceAtm + 0.25)
             : allUtubesBalanced;
         if (balanced) {
@@ -427,11 +430,14 @@
         timeBonus > 0
           ? `+${clearBonus} CLEAR  •  +${timeBonus} TIME BONUS`
           : `+${totalBonus} BONUS`;
-      this.triggerCelebration(
-        this.level.index === 2 ? "LEVEL 2 VICTORY!" : `LEVEL ${this.level.index} COMPLETE!`,
-        subtitle,
-        this.level.index === 2
-      );
+      const isGrand = this.level.index === 2 || this.level.index === 4;
+      const title =
+        this.level.index === 4
+          ? "FINAL CHALLENGE VICTORY!"
+          : this.level.index === 2
+            ? "LEVEL 2 VICTORY!"
+            : `LEVEL ${this.level.index} COMPLETE!`;
+      this.triggerCelebration(title, subtitle, isGrand);
       this.syncLevelBanner();
     }
 
@@ -687,7 +693,7 @@
       if (this.valves.reliefOpen) {
         this.ballast.rightPressureAtm += (1.0 - this.ballast.rightPressureAtm) * Math.min(1, 0.85 * dt);
       }
-      if (this.valves.crossFlowOpen && (this.level.endless || (this.level.index !== 2 && this.level.index !== 3))) {
+      if (this.valves.crossFlowOpen && (this.level.endless || this.level.index < 2)) {
         const { leftPressureAtm } = this.getSidePressures();
         this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
       }
@@ -704,7 +710,7 @@
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
 
       const tol = this.level.toleranceAtm;
-      if (!this.level.endless && (this.level.index === 2 || this.level.index === 3)) {
+      if (!this.level.endless && this.level.index >= 2) {
         this.chamber.update(leftPressureAtm, rightPressureAtm, dt, this.valves);
         const ps = this.chamber.pressures;
         if (ps.length === 5) {
@@ -878,8 +884,8 @@
         ctx.restore();
       }
 
-      // Level 2 (3-tank) & Level 3 (5-chamber) interconnected manifold
-      if (this.state === STATE.PLAYING && !this.level.endless && (this.level.index === 2 || this.level.index === 3)) {
+      // Level 2 (3-tank) & Level 3/4 (5-chamber) interconnected manifold
+      if (this.state === STATE.PLAYING && !this.level.endless && this.level.index >= 2) {
         this.chamber.render(ctx, w, h, this.manometer.getZone());
       }
 
