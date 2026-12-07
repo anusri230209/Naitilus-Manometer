@@ -250,7 +250,21 @@
           ? this.ballast.sealedLeftAtm
           : Math.max(0.5, ambient + this.ballast.leftOffsetAtm + ventSurge);
       const rightPressureAtm = this.ballast.rightPressureAtm;
-      const netPressureAtm = 1.0 + Math.abs(leftPressureAtm - rightPressureAtm);
+
+      let netPressureAtm;
+      if (!this.level.endless && this.level.index === 2 && this.chamber) {
+        const [pA, pMain, pB] = this.chamber.pressures;
+        const spread = Math.max(pA, pMain, pB) - Math.min(pA, pMain, pB);
+        const avgLoad = (pA + pMain + pB) / 3;
+        netPressureAtm = Math.min(40, 1.0 + spread + Math.max(0, avgLoad - 1.0) * 0.35);
+      } else {
+        const avgLoad = (leftPressureAtm + rightPressureAtm) * 0.5;
+        netPressureAtm = Math.min(
+          40,
+          1.0 + Math.abs(leftPressureAtm - rightPressureAtm) + Math.max(0, avgLoad - 1.0) * 0.2
+        );
+      }
+
       return { leftPressureAtm, rightPressureAtm, netPressureAtm };
     }
 

@@ -212,6 +212,10 @@
       ctx.font = "bold 11px Segoe UI, sans-serif";
       ctx.fillText(displayPressure, cx, cy + radius * 0.32 + boxH / 2 + 0.5);
 
+      ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText("ALL CHAMBERS", cx, cy + radius * 0.21);
+
       // Needle
       const clamped = Math.min(this.maxPressureAtm, Math.max(0, this.displayPressureAtm));
       const needleAngle = startAngle + (clamped / this.maxPressureAtm) * totalSweep;
