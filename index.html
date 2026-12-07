@@ -11,7 +11,10 @@
     <header class="hud-bar" aria-label="Submarine Telemetry">
       <div class="brand">
         <span class="brand-badge" aria-hidden="true">NM</span>
-        <h1>Nautilus Manometer</h1>
+        <div class="brand-text">
+          <h1>Nautilus Manometer</h1>
+          <span class="lab-tag"><span class="lab-led" aria-hidden="true"></span>ABYSSAL LAB BAY 04</span>
+        </div>
       </div>
 
       <div class="telemetry-group">
@@ -91,12 +94,13 @@
     </main>
 
     <footer class="status-footer">
-      <span>Phase 1 &bull; Vanilla HTML / CSS / JS Core</span>
+      <span>Phase 2 &bull; Abyssal Lab Viewport</span>
       <span id="status-hint">Press Launch Dive to begin</span>
     </footer>
   </div>
 
   <script defer src="js/manometer.js"></script>
+  <script defer src="js/background.js"></script>
   <script defer src="js/game.js"></script>
   <script defer src="js/main.js"></script>
 </body>

@@ -42,7 +42,10 @@
       this.rafId = null;
 
       this.maxDepthMeters = 420;
-      this.particles = this.createParticles(42);
+      this.background = new global.DeepSeaBackground(
+        this.canvas.width,
+        this.canvas.height
+      );
       this.resetWorld();
     }
 
@@ -61,21 +64,6 @@
       this.syncHud();
     }
 
-    createParticles(count) {
-      const list = [];
-      for (let i = 0; i < count; i++) {
-        list.push({
-          x: Math.random() * this.canvas.width,
-          y: Math.random() * this.canvas.height,
-          r: 1 + Math.random() * 2.5,
-          speedX: 25 + Math.random() * 45,
-          speedY: -12 - Math.random() * 20,
-          alpha: 0.15 + Math.random() * 0.45
-        });
-      }
-      return list;
-    }
-
     startLoop() {
       if (this.rafId !== null) return;
       this.lastTime = performance.now();
@@ -85,6 +73,8 @@
 
         if (this.state === STATE.PLAYING) {
           this.update(dt);
+        } else if (this.state === STATE.MENU) {
+          this.background.update(dt * 0.45);
         }
         this.render();
         this.rafId = requestAnimationFrame(tick);
@@ -185,13 +175,8 @@
       // Score increases faster at deeper safe/warning depths
       this.score += (10 + this.sub.depth * 0.15) * dt;
 
-      // Ambient particles
-      for (const p of this.particles) {
-        p.x -= p.speedX * dt;
-        p.y += p.speedY * dt;
-        if (p.x < -10) p.x = this.canvas.width + 10;
-        if (p.y < -10) p.y = this.canvas.height + 10;
-      }
+      // Update deep-sea background & ambient lab visuals
+      this.background.update(dt);
 
       this.syncHud();
 
@@ -218,27 +203,11 @@
       const w = this.canvas.width;
       const h = this.canvas.height;
 
-      // Depth-dependent ocean gradient
-      const depthRatio = Math.min(1, this.sub.depth / this.maxDepthMeters);
-      const topBlue = Math.round(62 * (1 - depthRatio * 0.85));
-      const botBlue = Math.round(24 * (1 - depthRatio * 0.8));
-
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, `rgb(6, ${22 + topBlue}, ${45 + topBlue * 2})`);
-      grad.addColorStop(1, `rgb(2, ${8 + botBlue}, ${18 + botBlue * 2})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      // Deep-sea underwater & submarine laboratory background
+      this.background.render(ctx, this.sub.depth, this.maxDepthMeters);
 
       // Depth grid lines
       this.renderDepthGrid(ctx, w, h);
-
-      // Ambient bubbles/particles
-      for (const p of this.particles) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(186, 230, 253, ${p.alpha})`;
-        ctx.fill();
-      }
 
       // Submarine mapped to viewport vertical position
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (h - 140);
