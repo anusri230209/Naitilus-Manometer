@@ -137,7 +137,11 @@
       for (const u of this.utubes) {
         u.reset();
       }
-      this.chamber.reset(global.Manometer.depthToPressure(this.sub.depth), this.ballast.rightPressureAtm);
+      this.chamber.reset([
+        global.Manometer.depthToPressure(this.sub.depth),
+        4.0,
+        this.ballast.rightPressureAtm
+      ]);
       this.vents.reset();
       this.syncValveButtons();
       this.syncLevelBanner();
@@ -180,7 +184,11 @@
       this.valves.portOpen = true;
       this.valves.crossFlowOpen = true;
       this.valves.reliefOpen = false;
-      this.chamber.reset(leftStart, cfg.rightAtm);
+      if (levelIndex === 3) {
+        this.chamber.reset([leftStart, 21.5, 14.0, 7.5, cfg.rightAtm]);
+      } else {
+        this.chamber.reset([leftStart, (leftStart + cfg.rightAtm) * 0.5, cfg.rightAtm]);
+      }
       this.syncValveButtons();
       this.syncLevelBanner();
     }
@@ -256,10 +264,10 @@
       const rightPressureAtm = this.ballast.rightPressureAtm;
 
       let netPressureAtm;
-      if (!this.level.endless && this.level.index === 2 && this.chamber) {
-        const [pA, pMain, pB] = this.chamber.pressures;
-        const spread = Math.max(pA, pMain, pB) - Math.min(pA, pMain, pB);
-        const avgLoad = (pA + pMain + pB) / 3;
+      if (!this.level.endless && (this.level.index === 2 || this.level.index === 3) && this.chamber) {
+        const ps = this.chamber.pressures;
+        const spread = Math.max(...ps) - Math.min(...ps);
+        const avgLoad = ps.reduce((a, b) => a + b, 0) / ps.length;
         netPressureAtm = Math.min(40, 1.0 + spread + Math.max(0, avgLoad - 1.0) * 0.35);
       } else {
         const avgLoad = (leftPressureAtm + rightPressureAtm) * 0.5;
@@ -314,8 +322,8 @@
           u.isBalanced(this.level.toleranceAtm)
         );
         const balanced =
-          this.level.index === 2
-            ? allUtubesBalanced && this.chamber.isBalanced(this.level.toleranceAtm + 0.2)
+          this.level.index === 2 || this.level.index === 3
+            ? allUtubesBalanced && this.chamber.isBalanced(this.level.toleranceAtm + 0.25)
             : allUtubesBalanced;
         if (balanced) {
           this.level.holdTime = Math.min(
@@ -606,7 +614,7 @@
       if (this.valves.reliefOpen) {
         this.ballast.rightPressureAtm += (1.0 - this.ballast.rightPressureAtm) * Math.min(1, 0.85 * dt);
       }
-      if (this.valves.crossFlowOpen && (this.level.endless || this.level.index !== 2)) {
+      if (this.valves.crossFlowOpen && (this.level.endless || (this.level.index !== 2 && this.level.index !== 3))) {
         const { leftPressureAtm } = this.getSidePressures();
         this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
       }
@@ -614,17 +622,23 @@
       // Update underwater trench vents & external pressure surge
       this.vents.update(this.sub.x, this.sub.depth, dt);
 
-      // Update manometer, 3 U-tube units, Level 2 linked chamber & pressure damage
+      // Update manometer, 3 U-tube units, linked chambers & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
 
       const tol = this.level.toleranceAtm;
-      if (!this.level.endless && this.level.index === 2) {
+      if (!this.level.endless && (this.level.index === 2 || this.level.index === 3)) {
         this.chamber.update(leftPressureAtm, rightPressureAtm, dt, this.valves);
-        const [pA, pMain, pB] = this.chamber.pressures;
-        this.utubes[0].update(pA, pMain, dt, tol);
-        this.utubes[1].update(pMain, pB, dt, tol);
-        this.utubes[2].update(pA, pB, dt, tol);
+        const ps = this.chamber.pressures;
+        if (ps.length === 5) {
+          this.utubes[0].update(ps[0], ps[2], dt, tol);
+          this.utubes[1].update(ps[2], ps[4], dt, tol);
+          this.utubes[2].update(ps[1], ps[3], dt, tol);
+        } else {
+          this.utubes[0].update(ps[0], ps[1], dt, tol);
+          this.utubes[1].update(ps[1], ps[2], dt, tol);
+          this.utubes[2].update(ps[0], ps[2], dt, tol);
+        }
       } else {
         this.utubes[0].update(leftPressureAtm, rightPressureAtm, dt, tol);
         this.utubes[1].update(
@@ -751,21 +765,28 @@
       }
       this.renderSubmarine(ctx, this.sub.x, subY, this.sub.tilt);
 
-      // Vent surge indicator near submarine when passing over an erupting plume
-      if (this.state === STATE.PLAYING && this.vents.currentSurgeAtm > 0.6) {
+      // Vent surge/drop indicator near submarine when passing over an active plume
+      if (this.state === STATE.PLAYING && Math.abs(this.vents.currentSurgeAtm) > 0.6) {
+        const isDrop = this.vents.currentSurgeAtm < 0;
         ctx.save();
         ctx.font = "700 11px Segoe UI, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillStyle = this.valves.portOpen ? "#fbbf24" : "#38bdf8";
-        const surgeLabel = this.valves.portOpen
-          ? `VENT SURGE +${this.vents.currentSurgeAtm.toFixed(1)} ATM`
-          : "VENT BLOCKED (V1 SHUT)";
+        ctx.fillStyle = !this.valves.portOpen
+          ? "#38bdf8"
+          : isDrop
+            ? "#c4b5fd"
+            : "#fbbf24";
+        const surgeLabel = !this.valves.portOpen
+          ? "VENT BLOCKED (V1 SHUT)"
+          : isDrop
+            ? `VENT DROP ${this.vents.currentSurgeAtm.toFixed(1)} ATM`
+            : `VENT SURGE +${this.vents.currentSurgeAtm.toFixed(1)} ATM`;
         ctx.fillText(surgeLabel, this.sub.x, subY - 34);
         ctx.restore();
       }
 
-      // Level 2 larger underwater chamber with connected tanks
-      if (this.state === STATE.PLAYING && !this.level.endless && this.level.index === 2) {
+      // Level 2 (3-tank) & Level 3 (5-chamber) interconnected manifold
+      if (this.state === STATE.PLAYING && !this.level.endless && (this.level.index === 2 || this.level.index === 3)) {
         this.chamber.render(ctx, w, h, this.manometer.getZone());
       }
 

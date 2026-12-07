@@ -2,9 +2,9 @@
   "use strict";
 
   /**
-   * TrenchVentSystem manages hydrothermal trench vents along the abyssal floor.
-   * Vents cycle between simmering, telegraphing, and erupting, creating
-   * dynamic external pressure surges as the Nautilus passes over their plumes.
+   * TrenchVentSystem manages multiple hydrothermal and cold-seep trench vents
+   * along the abyssal floor, generating unpredictable positive pressure surges
+   * and occasional negative pressure drops as the Nautilus passes overhead.
    */
   class TrenchVentSystem {
     constructor(canvasWidth, canvasHeight) {
@@ -20,50 +20,73 @@
       this.time = 0;
       this.currentSurgeAtm = 0;
       this.vents = [
-        this.createVent(460),
-        this.createVent(760),
-        this.createVent(1060)
+        this.createVent(380),
+        this.createVent(610),
+        this.createVent(840),
+        this.createVent(1070),
+        this.createVent(1300)
       ];
     }
 
     createVent(x) {
+      const isNegative = Math.random() < 0.28;
       return {
         x,
-        width: 44 + Math.random() * 18,
-        cyclePeriod: 5.5 + Math.random() * 2.5,
-        phase: Math.random() * 6,
-        strengthAtm: 5.5 + Math.random() * 5.0,
-        speedX: 38 + Math.random() * 12,
-        intensity: 0
+        width: 40 + Math.random() * 20,
+        speedX: 36 + Math.random() * 18,
+        polarity: isNegative ? -1 : 1,
+        strengthAtm: isNegative ? 3.0 + Math.random() * 2.8 : 5.0 + Math.random() * 6.5,
+        stateTimer: 0.8 + Math.random() * 2.5,
+        active: Math.random() < 0.45,
+        targetIntensity: Math.random() < 0.45 ? 0.8 : 0,
+        intensity: 0,
+        jitterPhase: Math.random() * Math.PI * 2
       };
     }
 
     update(subX, subDepth, dt) {
       this.time += dt;
       let surge = 0;
-      const depthScale = 0.75 + Math.min(0.6, subDepth / 350);
+      const depthScale = 0.75 + Math.min(0.65, subDepth / 340);
 
       for (const vent of this.vents) {
         vent.x -= vent.speedX * dt;
-        if (vent.x < -80) {
-          vent.x = this.width + 80 + Math.random() * 100;
-          vent.strengthAtm = 5.5 + Math.random() * 5.5;
+        if (vent.x < -90) {
+          const fresh = this.createVent(this.width + 80 + Math.random() * 120);
+          Object.assign(vent, fresh);
         }
 
-        // Smooth periodic eruption wave (0..1)
-        const wave = Math.sin((this.time + vent.phase) * ((Math.PI * 2) / vent.cyclePeriod));
-        vent.intensity = Math.max(0, (wave - 0.15) / 0.85);
+        // Unpredictable stochastic eruption / dormancy switching
+        vent.stateTimer -= dt;
+        if (vent.stateTimer <= 0) {
+          vent.active = !vent.active;
+          if (vent.active) {
+            vent.polarity = Math.random() < 0.28 ? -1 : 1;
+            vent.strengthAtm =
+              vent.polarity < 0 ? 3.0 + Math.random() * 3.0 : 5.0 + Math.random() * 7.0;
+            vent.targetIntensity = 0.55 + Math.random() * 0.45;
+            vent.stateTimer = 1.4 + Math.random() * 2.4;
+          } else {
+            vent.targetIntensity = 0;
+            vent.stateTimer = 1.0 + Math.random() * 2.6;
+          }
+        }
 
-        // Apply pressure surge when submarine passes through an active plume
+        const flutter = vent.active
+          ? Math.sin(this.time * 7.5 + vent.jitterPhase) * 0.14
+          : 0;
+        const desired = Math.max(0, Math.min(1, vent.targetIntensity + flutter));
+        vent.intensity += (desired - vent.intensity) * Math.min(1, 4.5 * dt);
+
+        // Apply unpredictable surge/drop when submarine passes over an active plume
         const dist = Math.abs(subX - vent.x);
-        const plumeRadius = vent.width * 1.15;
-        if (dist < plumeRadius && vent.intensity > 0.1) {
+        const plumeRadius = vent.width * 1.2;
+        if (dist < plumeRadius && vent.intensity > 0.08) {
           const proximity = 1 - dist / plumeRadius;
-          surge += vent.strengthAtm * vent.intensity * proximity * depthScale;
+          surge += vent.polarity * vent.strengthAtm * vent.intensity * proximity * depthScale;
         }
       }
 
-      // Smoothly ramp external vent pressure surge
       this.currentSurgeAtm += (surge - this.currentSurgeAtm) * Math.min(1, 5.5 * dt);
       return this.currentSurgeAtm;
     }
@@ -84,24 +107,31 @@
         ctx.closePath();
         ctx.fill();
 
-        // Glowing fissure rim
+        // Glowing fissure rim (amber/cyan for thermal surge, violet for cold-seep drop)
         const glowAlpha = 0.25 + vent.intensity * 0.65;
-        ctx.strokeStyle =
-          vent.intensity > 0.55
-            ? `rgba(245, 158, 11, ${glowAlpha})`
-            : `rgba(56, 189, 248, ${glowAlpha})`;
+        if (vent.polarity < 0) {
+          ctx.strokeStyle = `rgba(167, 139, 250, ${glowAlpha})`;
+        } else {
+          ctx.strokeStyle =
+            vent.intensity > 0.55
+              ? `rgba(245, 158, 11, ${glowAlpha})`
+              : `rgba(56, 189, 248, ${glowAlpha})`;
+        }
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(vent.x - vent.width * 0.24, floorY - 14);
         ctx.lineTo(vent.x + vent.width * 0.24, floorY - 14);
         ctx.stroke();
 
-        // Rising thermal pressure plume
+        // Rising thermal / cold-seep plume
         if (vent.intensity > 0.05) {
-          const plumeHeight = 110 + vent.intensity * (this.height * 0.58);
+          const plumeHeight = 110 + vent.intensity * (this.height * 0.6);
           const topY = floorY - 14 - plumeHeight;
           const grad = ctx.createLinearGradient(vent.x, floorY - 14, vent.x, topY);
-          if (vent.intensity > 0.6) {
+          if (vent.polarity < 0) {
+            grad.addColorStop(0, `rgba(139, 92, 246, ${0.32 * vent.intensity})`);
+            grad.addColorStop(1, "rgba(139, 92, 246, 0)");
+          } else if (vent.intensity > 0.6) {
             grad.addColorStop(0, `rgba(245, 158, 11, ${0.34 * vent.intensity})`);
             grad.addColorStop(0.5, `rgba(56, 189, 248, ${0.22 * vent.intensity})`);
             grad.addColorStop(1, "rgba(56, 189, 248, 0)");
