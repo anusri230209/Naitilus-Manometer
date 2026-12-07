@@ -55,6 +55,14 @@
         </div>
       </aside>
 
+      <aside class="utube-panel" id="utube-panel" aria-label="U-Tube Manometer">
+        <div class="utube-bezel">
+          <div class="utube-title">U-TUBE #1</div>
+          <canvas id="utube-canvas" width="128" height="240" aria-label="U-Tube Differential Pressure Columns"></canvas>
+          <div class="utube-readout" id="utube-delta">&Delta;P 0.0 ATM</div>
+        </div>
+      </aside>
+
       <section id="overlay-menu" class="overlay active" aria-labelledby="menu-title">
         <div class="overlay-card menu-card">
           <div class="menu-eyebrow">SUBMERSIBLE TELEMETRY SYSTEM</div>
@@ -153,12 +161,13 @@
     </main>
 
     <footer class="status-footer">
-      <span>Phase 4 &bull; Central Pressure Gauge</span>
+      <span>Phase 5 &bull; U-Tube Manometer</span>
       <span id="status-hint">Select Start Game to launch</span>
     </footer>
   </div>
 
   <script defer src="js/manometer.js"></script>
+  <script defer src="js/utube.js"></script>
   <script defer src="js/background.js"></script>
   <script defer src="js/game.js"></script>
   <script defer src="js/main.js"></script>

@@ -32,6 +32,8 @@
       gameCanvas: document.getElementById("game-canvas"),
       manometerCanvas: document.getElementById("manometer-canvas"),
       manometerZone: document.getElementById("manometer-zone"),
+      utubeCanvas: document.getElementById("utube-canvas"),
+      utubeDelta: document.getElementById("utube-delta"),
       stageWrapper: document.querySelector(".stage-wrapper"),
       hudDepth: document.getElementById("hud-depth"),
       hudPressure: document.getElementById("hud-pressure"),

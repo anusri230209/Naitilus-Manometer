@@ -19,6 +19,10 @@
         elements.manometerCanvas,
         elements.manometerZone
       );
+      this.utube = new global.UTubeManometer(
+        elements.utubeCanvas,
+        elements.utubeDelta
+      );
 
       this.hud = {
         depth: elements.hudDepth,
@@ -73,6 +77,7 @@
       this.score = 0;
       this.elapsed = 0;
       this.manometer.reset();
+      this.utube.reset();
       this.syncHud();
     }
 
@@ -209,8 +214,9 @@
         this.maxDepthReached = this.sub.depth;
       }
 
-      // Update manometer & pressure damage
+      // Update manometer, U-tube columns & pressure damage
       this.manometer.update(this.sub.depth, dt);
+      this.utube.update(this.manometer.targetPressureAtm, dt);
       const zone = this.manometer.getZone();
       const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;
       if (zone === "crit") {
@@ -277,6 +283,7 @@
       }
 
       this.manometer.render();
+      this.utube.render();
     }
 
     renderDepthGrid(ctx, w, h) {
