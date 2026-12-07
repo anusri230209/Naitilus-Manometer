@@ -63,7 +63,14 @@
       levelProgressFill: document.getElementById("level-progress-fill"),
       valvePortBtn: document.getElementById("btn-valve-port"),
       valveCrossBtn: document.getElementById("btn-valve-cross"),
-      valveReliefBtn: document.getElementById("btn-valve-relief")
+      valveReliefBtn: document.getElementById("btn-valve-relief"),
+      ballastButtons: [
+        document.getElementById("btn-left-inc"),
+        document.getElementById("btn-left-dec"),
+        document.getElementById("btn-right-inc"),
+        document.getElementById("btn-right-dec")
+      ],
+      adjustmentsLeft: document.getElementById("adjustments-left")
     });
 
     // Settings controls

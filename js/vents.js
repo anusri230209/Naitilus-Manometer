@@ -44,20 +44,20 @@
       };
     }
 
-    update(subX, subDepth, dt) {
-      this.time += dt;
+    update(subX, subDepth, dt, speedScale = 1.0) {
+      this.time += dt * speedScale;
       let surge = 0;
-      const depthScale = 0.75 + Math.min(0.65, subDepth / 340);
+      const depthScale = (0.75 + Math.min(0.65, subDepth / 340)) * (0.9 + speedScale * 0.12);
 
       for (const vent of this.vents) {
-        vent.x -= vent.speedX * dt;
+        vent.x -= vent.speedX * speedScale * dt;
         if (vent.x < -90) {
           const fresh = this.createVent(this.width + 80 + Math.random() * 120);
           Object.assign(vent, fresh);
         }
 
         // Unpredictable stochastic eruption / dormancy switching
-        vent.stateTimer -= dt;
+        vent.stateTimer -= dt * speedScale;
         if (vent.stateTimer <= 0) {
           vent.active = !vent.active;
           if (vent.active) {
@@ -87,7 +87,7 @@
         }
       }
 
-      this.currentSurgeAtm += (surge - this.currentSurgeAtm) * Math.min(1, 5.5 * dt);
+      this.currentSurgeAtm += (surge - this.currentSurgeAtm) * Math.min(1, 5.5 * speedScale * dt);
       return this.currentSurgeAtm;
     }
 

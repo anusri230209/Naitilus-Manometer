@@ -69,6 +69,8 @@
         crossFlowOpen: elements.valveCrossBtn,
         reliefOpen: elements.valveReliefBtn
       };
+      this.ballastButtons = elements.ballastButtons || [];
+      this.adjustmentsEl = elements.adjustmentsLeft;
 
       this.stageWrapper = elements.stageWrapper;
       this.sfx = new global.SoundFX();
@@ -122,6 +124,7 @@
         crossFlowOpen: true,
         reliefOpen: false
       };
+      const baseAdj = this.settings.difficulty === "abyssal" ? 20 : 24;
       this.level = {
         index: 1,
         title: "Equalize Columns",
@@ -129,11 +132,13 @@
         holdTime: 0,
         requiredHold: 1.5,
         timeRemaining: null,
+        adjustmentsLeft: baseAdj,
         redlineCrossed: false,
         completed: false,
         completeBannerTimer: 0,
         endless: false
       };
+      this.holdChargeTimer = 0;
       this.celebration = null;
       this.scorePopTimer = 0;
       this.maxDepthReached = this.sub.depth;
@@ -156,16 +161,19 @@
     }
 
     setupLevel(levelIndex) {
-      const level2Time = this.settings.difficulty === "abyssal" ? 35 : 45;
+      const isAbyssal = this.settings.difficulty === "abyssal";
+      const level2Time = isAbyssal ? 35 : 45;
       const configs = {
-        1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5, timeLimit: null },
-        2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0, timeLimit: level2Time },
-        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: 40 }
+        1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5, timeLimit: null, adj: isAbyssal ? 20 : 24 },
+        2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0, timeLimit: level2Time, adj: isAbyssal ? 16 : 20 },
+        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: isAbyssal ? 32 : 40, adj: isAbyssal ? 14 : 16 }
       };
       const cfg = configs[levelIndex];
       if (!cfg) {
         this.level.endless = true;
         this.level.completed = true;
+        this.level.adjustmentsLeft = isAbyssal ? 14 : 18;
+        this.syncValveButtons();
         this.syncLevelBanner();
         return;
       }
@@ -181,11 +189,13 @@
         holdTime: 0,
         requiredHold: cfg.hold,
         timeRemaining: cfg.timeLimit,
+        adjustmentsLeft: cfg.adj,
         redlineCrossed: false,
         completed: false,
         completeBannerTimer: 0,
         endless: false
       };
+      this.holdChargeTimer = 0;
       const leftStart = global.Manometer.depthToPressure(cfg.depth);
       this.ballast.sealedLeftAtm = null;
       this.valves.portOpen = true;
@@ -204,6 +214,9 @@
     toggleValve(key) {
       if (this.state !== STATE.PLAYING) return;
       if (!(key in this.valves)) return;
+      if (this.level.adjustmentsLeft <= 0) return;
+
+      this.level.adjustmentsLeft = Math.max(0, this.level.adjustmentsLeft - 1);
 
       if (key === "portOpen") {
         if (this.valves.portOpen) {
@@ -220,16 +233,37 @@
     }
 
     syncValveButtons() {
-      if (!this.valveButtons) return;
-      for (const [key, btn] of Object.entries(this.valveButtons)) {
-        if (btn) {
-          btn.classList.toggle("is-open", Boolean(this.valves[key]));
+      const exhausted = this.level && this.level.adjustmentsLeft <= 0;
+      if (this.valveButtons) {
+        for (const [key, btn] of Object.entries(this.valveButtons)) {
+          if (btn) {
+            btn.classList.toggle("is-open", Boolean(this.valves[key]));
+            btn.disabled = exhausted;
+          }
         }
+      }
+      if (this.ballastButtons) {
+        for (const btn of this.ballastButtons) {
+          if (btn) btn.disabled = exhausted;
+        }
+      }
+      if (this.adjustmentsEl && this.level) {
+        this.adjustmentsEl.textContent = `ADJUSTMENTS: ${this.level.adjustmentsLeft}`;
+        this.adjustmentsEl.classList.toggle(
+          "is-low",
+          this.level.adjustmentsLeft > 0 && this.level.adjustmentsLeft <= 5
+        );
+        this.adjustmentsEl.classList.toggle("is-empty", exhausted);
       }
     }
 
-    adjustBallast(side, deltaAtm, playClick = true) {
+    adjustBallast(side, deltaAtm, playClick = true, consumeCharge = true) {
       if (this.state !== STATE.PLAYING) return;
+      if (this.level.adjustmentsLeft <= 0) return;
+
+      if (consumeCharge) {
+        this.level.adjustmentsLeft = Math.max(0, this.level.adjustmentsLeft - 1);
+      }
       if (side === "left") {
         if (!this.valves.portOpen) {
           this.ballast.sealedLeftAtm = Math.max(
@@ -251,6 +285,7 @@
       if (playClick) {
         this.sfx.playValveClick(deltaAtm);
       }
+      this.syncValveButtons();
       this.syncHud();
     }
 
@@ -630,13 +665,21 @@
         this.maxDepthReached = this.sub.depth;
       }
 
-      // Continuous ballast adjustment while holding valve buttons
-      if (this.ballast.activeHold) {
+      // Continuous ballast adjustment while holding valve buttons (costs 1 adjustment per 0.35s)
+      if (this.ballast.activeHold && this.level.adjustmentsLeft > 0) {
+        this.holdChargeTimer += dt;
+        const consume = this.holdChargeTimer >= 0.35;
+        if (consume) {
+          this.holdChargeTimer = 0;
+        }
         this.adjustBallast(
           this.ballast.activeHold.side,
           this.ballast.activeHold.dir * 8 * dt,
-          false
+          false,
+          consume
         );
+      } else {
+        this.holdChargeTimer = 0;
       }
 
       // Strategic valve effects: V3 RELIEF bleeds excess right-chamber pressure;
@@ -649,8 +692,11 @@
         this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
       }
 
-      // Update underwater trench vents & crushing-depth route gradients
-      this.vents.update(this.sub.x, this.sub.depth, dt);
+      // Update underwater trench vents (faster in higher levels & Abyssal difficulty) & crushing-depth routes
+      const pressureSpeedScale =
+        (1.0 + (this.level.index - 1) * 0.28) *
+        (this.settings.difficulty === "abyssal" ? 1.3 : 1.0);
+      this.vents.update(this.sub.x, this.sub.depth, dt, pressureSpeedScale);
       this.crushingDepth.update(this.sub.depth, this.level.index, this.level.endless, dt);
 
       // Update manometer, 3 U-tube units, linked chambers & pressure damage

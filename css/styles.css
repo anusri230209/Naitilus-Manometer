@@ -445,6 +445,35 @@ body {
   box-shadow: 0 0 6px var(--accent-cyan);
 }
 
+.btn-valve:disabled,
+.valve-toggle:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
+.adjustments-pill {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--brass-bright);
+  background: rgba(4, 10, 20, 0.85);
+  border: 1px solid rgba(200, 155, 60, 0.38);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-top: 2px;
+}
+
+.adjustments-pill.is-low {
+  color: var(--zone-warn);
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.adjustments-pill.is-empty {
+  color: var(--zone-crit);
+  border-color: rgba(239, 68, 68, 0.7);
+}
+
 /* Level 1 Tutorial Banner */
 .level-banner {
   position: absolute;
