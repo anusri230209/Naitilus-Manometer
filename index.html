@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nautilus Manometer</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar" aria-label="Submarine Telemetry">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">NM</span>
+        <h1>Nautilus Manometer</h1>
+      </div>
+
+      <div class="telemetry-group">
+        <div class="telemetry-item">
+          <span class="label">Depth</span>
+          <span class="value" id="hud-depth">0 m</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="label">Pressure</span>
+          <span class="value" id="hud-pressure">1.0 ATM</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="label">Hull</span>
+          <div class="hull-bar" aria-label="Hull Integrity">
+            <div class="hull-fill" id="hud-hull-fill"></div>
+          </div>
+          <span class="value" id="hud-hull-text">100%</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="label">Score</span>
+          <span class="value" id="hud-score">0</span>
+        </div>
+      </div>
+
+      <button type="button" id="btn-pause" class="btn btn-secondary" disabled>Pause</button>
+    </header>
+
+    <main class="stage-wrapper">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Nautilus Manometer Game Viewport"></canvas>
+
+      <aside class="manometer-panel" aria-label="Analog Manometer">
+        <div class="manometer-bezel">
+          <canvas id="manometer-canvas" width="180" height="180" aria-label="Pressure Dial"></canvas>
+          <div class="manometer-readout">
+            <span id="manometer-zone" class="zone-badge zone-safe">NOMINAL</span>
+          </div>
+        </div>
+      </aside>
+
+      <section id="overlay-menu" class="overlay active" aria-labelledby="menu-title">
+        <div class="overlay-card">
+          <h2 id="menu-title">Nautilus Manometer</h2>
+          <p class="subtitle">
+            Pilot the Nautilus through the abyss. Manage your depth and watch the manometer—excessive hydrostatic pressure will crush the hull.
+          </p>
+          <ul class="controls-list">
+            <li><kbd>W</kbd> / <kbd>&uarr;</kbd> &mdash; Ascend (Blow Ballast)</li>
+            <li><kbd>S</kbd> / <kbd>&darr;</kbd> &mdash; Dive (Flood Ballast)</li>
+            <li><kbd>P</kbd> / <kbd>Esc</kbd> &mdash; Pause</li>
+          </ul>
+          <button type="button" id="btn-start" class="btn btn-primary">Launch Dive</button>
+        </div>
+      </section>
+
+      <section id="overlay-pause" class="overlay" aria-labelledby="pause-title" hidden>
+        <div class="overlay-card">
+          <h2 id="pause-title">Dive Paused</h2>
+          <p class="subtitle">All ballast valves locked.</p>
+          <div class="overlay-actions">
+            <button type="button" id="btn-resume" class="btn btn-primary">Resume</button>
+            <button type="button" id="btn-restart-pause" class="btn btn-secondary">Restart</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-gameover" class="overlay" aria-labelledby="gameover-title" hidden>
+        <div class="overlay-card">
+          <h2 id="gameover-title">Hull Breached</h2>
+          <p class="subtitle" id="gameover-summary">Pressure exceeded structural limits.</p>
+          <div class="final-stats">
+            <div>Max Depth: <strong id="final-depth">0 m</strong></div>
+            <div>Final Score: <strong id="final-score">0</strong></div>
+          </div>
+          <button type="button" id="btn-restart" class="btn btn-primary">Dive Again</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="status-footer">
+      <span>Phase 1 &bull; Vanilla HTML / CSS / JS Core</span>
+      <span id="status-hint">Press Launch Dive to begin</span>
+    </footer>
+  </div>
+
+  <script defer src="js/manometer.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
