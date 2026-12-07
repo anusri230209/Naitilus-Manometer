@@ -57,6 +57,7 @@
       levelBanner: document.getElementById("level-banner"),
       levelTag: document.getElementById("level-tag"),
       levelTitle: document.getElementById("level-title"),
+      levelTimer: document.getElementById("level-timer"),
       levelDesc: document.getElementById("level-desc"),
       levelProgressFill: document.getElementById("level-progress-fill"),
       valvePortBtn: document.getElementById("btn-valve-port"),

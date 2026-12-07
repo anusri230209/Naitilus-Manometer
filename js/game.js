@@ -58,6 +58,7 @@
         root: elements.levelBanner,
         tag: elements.levelTag,
         title: elements.levelTitle,
+        timer: elements.levelTimer,
         desc: elements.levelDesc,
         progressFill: elements.levelProgressFill
       };
@@ -121,6 +122,7 @@
         toleranceAtm: 0.6,
         holdTime: 0,
         requiredHold: 1.5,
+        timeRemaining: null,
         redlineCrossed: false,
         completed: false,
         completeBannerTimer: 0,
@@ -143,10 +145,11 @@
     }
 
     setupLevel(levelIndex) {
+      const level2Time = this.settings.difficulty === "abyssal" ? 35 : 45;
       const configs = {
-        1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5 },
-        2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0 },
-        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5 }
+        1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5, timeLimit: null },
+        2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0, timeLimit: level2Time },
+        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: 40 }
       };
       const cfg = configs[levelIndex];
       if (!cfg) {
@@ -166,6 +169,7 @@
         toleranceAtm: cfg.tolerance,
         holdTime: 0,
         requiredHold: cfg.hold,
+        timeRemaining: cfg.timeLimit,
         redlineCrossed: false,
         completed: false,
         completeBannerTimer: 0,
@@ -282,6 +286,19 @@
         return;
       }
 
+      if (this.level.timeRemaining !== null) {
+        this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
+        if (this.level.timeRemaining <= 0) {
+          this.sub.hull = 0;
+          const summary = document.getElementById("gameover-summary");
+          if (summary) {
+            summary.textContent = `Level ${this.level.index} timer expired before all units were balanced.`;
+          }
+          this.syncLevelBanner();
+          return;
+        }
+      }
+
       if (zone === "crit") {
         // Central gauge reached the redline before all units were balanced
         this.level.redlineCrossed = true;
@@ -318,40 +335,54 @@
 
     completeCurrentLevel() {
       const baseBonus = 150 + this.level.index * 100;
-      const bonus = this.level.redlineCrossed ? Math.round(baseBonus * 0.5) : baseBonus;
-      this.score += bonus;
+      const clearBonus = this.level.redlineCrossed ? Math.round(baseBonus * 0.5) : baseBonus;
+      const timeBonus =
+        this.level.timeRemaining !== null ? Math.round(this.level.timeRemaining * 15) : 0;
+      const totalBonus = clearBonus + timeBonus;
+
+      this.score += totalBonus;
       this.level.completed = true;
-      this.level.completeBannerTimer = 2.6;
-      this.scorePopTimer = 0.7;
+      this.level.completeBannerTimer = this.level.index === 2 ? 3.0 : 2.6;
+      this.scorePopTimer = 0.9;
 
       this.sfx.playLevelComplete();
+      const subtitle =
+        timeBonus > 0
+          ? `+${clearBonus} CLEAR  •  +${timeBonus} TIME BONUS`
+          : `+${totalBonus} BONUS`;
       this.triggerCelebration(
-        `LEVEL ${this.level.index} COMPLETE!`,
-        `+${bonus} BONUS`
+        this.level.index === 2 ? "LEVEL 2 VICTORY!" : `LEVEL ${this.level.index} COMPLETE!`,
+        subtitle,
+        this.level.index === 2
       );
       this.syncLevelBanner();
     }
 
-    triggerCelebration(title, subtitle) {
+    triggerCelebration(title, subtitle, isGrand = false) {
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (this.canvas.height - 140);
+      const count = isGrand ? 46 : 28;
       const sparkles = [];
-      for (let i = 0; i < 28; i++) {
-        const angle = (Math.PI * 2 * i) / 28 + Math.random() * 0.2;
-        const speed = 70 + Math.random() * 140;
+      const colors = ["#38bdf8", "#e5be67", "#22c55e"];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.25;
+        const speed = (isGrand ? 95 : 70) + Math.random() * 165;
+        const originX = isGrand && i % 2 === 1 ? 476 : this.sub.x;
+        const originY = isGrand && i % 2 === 1 ? 310 : subY;
         sparkles.push({
-          x: this.sub.x,
-          y: subY,
+          x: originX,
+          y: originY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          r: 2 + Math.random() * 3,
-          color: i % 2 === 0 ? "#38bdf8" : "#e5be67"
+          r: 2 + Math.random() * 3.5,
+          color: colors[i % colors.length]
         });
       }
       this.celebration = {
         elapsed: 0,
-        duration: 2.2,
+        duration: isGrand ? 2.8 : 2.2,
         originX: this.sub.x,
         originY: subY,
+        isGrand,
         title,
         subtitle,
         sparkles
@@ -368,6 +399,16 @@
       b.root.hidden = !visible;
       if (!visible) return;
 
+      if (b.timer) {
+        if (this.level.timeRemaining !== null && !this.level.completed) {
+          b.timer.hidden = false;
+          b.timer.textContent = `${this.level.timeRemaining.toFixed(1)} s`;
+          b.timer.classList.toggle("is-urgent", this.level.timeRemaining <= 10);
+        } else {
+          b.timer.hidden = true;
+        }
+      }
+
       if (this.level.completed) {
         b.root.className = "level-banner is-complete";
         b.tag.textContent = "COMPLETE";
@@ -382,6 +423,19 @@
       const zone = this.manometer.getZone();
       const pct = Math.round((this.level.holdTime / this.level.requiredHold) * 100);
       b.progressFill.style.width = `${pct}%`;
+
+      if (this.level.timeRemaining !== null) {
+        this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
+        if (this.level.timeRemaining <= 0) {
+          this.sub.hull = 0;
+          const summary = document.getElementById("gameover-summary");
+          if (summary) {
+            summary.textContent = `Level ${this.level.index} timer expired before all units were balanced.`;
+          }
+          this.syncLevelBanner();
+          return;
+        }
+      }
 
       if (zone === "crit") {
         b.root.className = "level-banner is-warn";
@@ -588,6 +642,19 @@
       }
       const zone = this.manometer.getZone();
       const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;
+      if (this.level.timeRemaining !== null) {
+        this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
+        if (this.level.timeRemaining <= 0) {
+          this.sub.hull = 0;
+          const summary = document.getElementById("gameover-summary");
+          if (summary) {
+            summary.textContent = `Level ${this.level.index} timer expired before all units were balanced.`;
+          }
+          this.syncLevelBanner();
+          return;
+        }
+      }
+
       if (zone === "crit") {
         const excess = this.manometer.targetPressureAtm - this.manometer.critThresholdAtm;
         this.sub.hull = Math.max(0, this.sub.hull - (10 + excess * 3.5) * damageMult * dt);
@@ -715,17 +782,16 @@
 
       ctx.save();
 
-      // Expanding cyan & gold sonar shockwave rings
-      for (let i = 0; i < 2; i++) {
-        const ringProgress = Math.max(0, Math.min(1, progress * 1.25 - i * 0.18));
+      // Expanding cyan, gold & emerald sonar shockwave rings
+      const ringCount = c.isGrand ? 3 : 2;
+      const ringColors = ["56, 189, 248", "229, 190, 103", "34, 197, 94"];
+      for (let i = 0; i < ringCount; i++) {
+        const ringProgress = Math.max(0, Math.min(1, progress * 1.25 - i * 0.16));
         if (ringProgress > 0 && ringProgress < 1) {
           ctx.beginPath();
-          ctx.arc(c.originX, c.originY, 24 + ringProgress * 260, 0, Math.PI * 2);
-          ctx.lineWidth = 3 * (1 - ringProgress);
-          ctx.strokeStyle =
-            i === 0
-              ? `rgba(56, 189, 248, ${(1 - ringProgress) * 0.75})`
-              : `rgba(229, 190, 103, ${(1 - ringProgress) * 0.75})`;
+          ctx.arc(c.originX, c.originY, 24 + ringProgress * (c.isGrand ? 340 : 260), 0, Math.PI * 2);
+          ctx.lineWidth = (c.isGrand ? 3.5 : 3) * (1 - ringProgress);
+          ctx.strokeStyle = `rgba(${ringColors[i]}, ${(1 - ringProgress) * 0.8})`;
           ctx.stroke();
         }
       }
