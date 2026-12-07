@@ -106,6 +106,7 @@
     }
 
     resetWorld() {
+      this.touchDepthDir = 0;
       this.sub = {
         x: 220,
         depth: 60, // Level 1 starts at 60m (7.0 ATM) for clear column imbalance
@@ -166,8 +167,8 @@
       const configs = {
         1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5, timeLimit: null, adj: isAbyssal ? 20 : 24 },
         2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0, timeLimit: level2Time, adj: isAbyssal ? 16 : 20 },
-        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: isAbyssal ? 32 : 40, adj: isAbyssal ? 14 : 16 },
-        4: { depth: 255, rightAtm: 2.0, title: "Final Convergence", tolerance: 0.35, hold: 3.0, timeLimit: isAbyssal ? 30 : 38, adj: isAbyssal ? 14 : 16 }
+        3: { depth: 250, rightAtm: 4.5, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5, timeLimit: isAbyssal ? 32 : 40, adj: isAbyssal ? 14 : 16 },
+        4: { depth: 255, rightAtm: 4.5, title: "Final Convergence", tolerance: 0.35, hold: 3.0, timeLimit: isAbyssal ? 30 : 38, adj: isAbyssal ? 14 : 16 }
       };
       const cfg = configs[levelIndex];
       if (!cfg) {
@@ -298,6 +299,10 @@
         return;
       }
       this.ballast.activeHold = { side, dir };
+    }
+
+    setDepthHold(dir) {
+      this.touchDepthDir = dir;
     }
 
     getSidePressures() {
@@ -663,8 +668,8 @@
     update(dt) {
       this.elapsed += dt;
 
-      const ascend = this.keys.has("ArrowUp") || this.keys.has("KeyW");
-      const dive = this.keys.has("ArrowDown") || this.keys.has("KeyS");
+      const ascend = this.keys.has("ArrowUp") || this.keys.has("KeyW") || this.touchDepthDir < 0;
+      const dive = this.keys.has("ArrowDown") || this.keys.has("KeyS") || this.touchDepthDir > 0;
 
       const accel = 75; // m/s^2
       if (ascend && !dive) {

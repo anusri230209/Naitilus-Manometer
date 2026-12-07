@@ -812,22 +812,78 @@ kbd {
   padding: 2px 4px;
 }
 
+/* Mobile / Touch Depth Controls */
+.mobile-depth-controls {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 6;
+}
+
+.btn-depth {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(8, 20, 38, 0.88);
+  color: var(--accent-cyan);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.btn-depth:active {
+  background: rgba(14, 165, 233, 0.28);
+}
+
+.btn-valve,
+.valve-toggle {
+  touch-action: manipulation;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .mobile-depth-controls {
+    display: flex;
+  }
+}
+
 @media (max-width: 720px) {
+  .app-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+
   .manometer-panel {
-    top: 8px;
+    top: 6px;
   }
 
   #manometer-canvas {
-    width: 120px;
-    height: 120px;
+    width: 110px;
+    height: 110px;
   }
 
   .utube-panel {
-    right: 8px;
+    right: 6px;
+    top: auto;
+    bottom: 8px;
+    transform: none;
   }
 
   .utube-canvas {
-    width: 58px;
-    height: 106px;
+    width: 54px;
+    height: 98px;
+  }
+
+  .level-banner {
+    left: 8px;
+    bottom: 8px;
+    width: min(230px, calc(100% - 210px));
+    padding: 8px 10px;
   }
 }

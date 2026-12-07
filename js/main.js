@@ -151,12 +151,21 @@
       game.returnToMenu();
     });
 
-    // Interactive left/right ballast pressure controls (click + hold)
+    // Interactive left/right ballast pressure controls (pointer tap/hold + keyboard click)
     const bindValve = (id, side, dir) => {
       const btn = document.getElementById(id);
       if (!btn) return;
-      btn.addEventListener("click", () => game.adjustBallast(side, dir * 1.5));
-      btn.addEventListener("pointerdown", () => game.setBallastHold(side, dir));
+      btn.addEventListener("click", (event) => {
+        // Keyboard activation only (pointer taps are handled in pointerdown)
+        if (event.detail === 0) {
+          game.adjustBallast(side, dir * 1.5);
+        }
+      });
+      btn.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        game.adjustBallast(side, dir * 1.5);
+        game.setBallastHold(side, dir);
+      });
       const stopHold = () => game.setBallastHold(null, 0);
       btn.addEventListener("pointerup", stopHold);
       btn.addEventListener("pointerleave", stopHold);
@@ -167,6 +176,23 @@
     bindValve("btn-left-dec", "left", -1);
     bindValve("btn-right-inc", "right", 1);
     bindValve("btn-right-dec", "right", -1);
+
+    // Mobile / touch Ascend & Dive buttons
+    const bindDepthTouch = (id, dir) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        game.setDepthHold(dir);
+      });
+      const stopDepth = () => game.setDepthHold(0);
+      btn.addEventListener("pointerup", stopDepth);
+      btn.addEventListener("pointerleave", stopDepth);
+      btn.addEventListener("pointercancel", stopDepth);
+    };
+
+    bindDepthTouch("btn-mobile-ascend", -1);
+    bindDepthTouch("btn-mobile-dive", 1);
 
     document.getElementById("btn-valve-port").addEventListener("click", () => {
       game.toggleValve("portOpen");
