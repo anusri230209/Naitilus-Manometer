@@ -72,6 +72,7 @@
         this.canvas.width,
         this.canvas.height
       );
+      this.chamber = new global.ConnectedTanksChamber();
       this.resetWorld();
     }
 
@@ -106,6 +107,7 @@
       this.elapsed = 0;
       this.manometer.reset();
       this.utube.reset();
+      this.chamber.reset();
       this.syncLevelBanner();
       this.syncHud();
     }
@@ -139,6 +141,7 @@
         completeBannerTimer: 0,
         endless: false
       };
+      this.chamber.reset();
       this.syncLevelBanner();
     }
 
@@ -437,10 +440,13 @@
         );
       }
 
-      // Update manometer, U-tube columns & pressure damage
+      // Update manometer, U-tube columns, Level 2 chamber & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
       this.manometer.update(this.sub.depth, dt, netPressureAtm);
       this.utube.update(leftPressureAtm, rightPressureAtm, dt);
+      if (!this.level.endless && this.level.index === 2) {
+        this.chamber.update(leftPressureAtm, rightPressureAtm, dt);
+      }
       const zone = this.manometer.getZone();
       const damageMult = this.settings.difficulty === "abyssal" ? 1.65 : 1.0;
       if (zone === "crit") {
@@ -523,6 +529,11 @@
       // Submarine mapped to viewport vertical position
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (h - 140);
       this.renderSubmarine(ctx, this.sub.x, subY, this.sub.tilt);
+
+      // Level 2 larger underwater chamber with connected tanks
+      if (this.state === STATE.PLAYING && !this.level.endless && this.level.index === 2) {
+        this.chamber.render(ctx, w, h, this.manometer.getZone());
+      }
 
       // Critical pressure red vignette
       if (this.manometer.getZone() === "crit" && this.state === STATE.PLAYING) {
