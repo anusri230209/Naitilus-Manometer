@@ -94,6 +94,11 @@
         this.canvas.width,
         this.canvas.height
       );
+      this.crushingDepth = new global.CrushingDepthSystem(
+        this.canvas.width,
+        this.canvas.height,
+        this.maxDepthMeters
+      );
       this.resetWorld();
     }
 
@@ -143,6 +148,7 @@
         this.ballast.rightPressureAtm
       ]);
       this.vents.reset();
+      this.crushingDepth.reset();
       this.syncValveButtons();
       this.syncLevelBanner();
       this.syncHud();
@@ -184,11 +190,12 @@
       this.valves.portOpen = true;
       this.valves.crossFlowOpen = true;
       this.valves.reliefOpen = false;
-      if (levelIndex === 3) {
-        this.chamber.reset([leftStart, 21.5, 14.0, 7.5, cfg.rightAtm]);
-      } else {
-        this.chamber.reset([leftStart, (leftStart + cfg.rightAtm) * 0.5, cfg.rightAtm]);
-      }
+      this.chamber.reset(
+        levelIndex === 3
+          ? [leftStart, 21.5, 14.0, 7.5, cfg.rightAtm]
+          : [leftStart, (leftStart + cfg.rightAtm) * 0.5, cfg.rightAtm]
+      );
+      this.crushingDepth.reset();
       this.syncValveButtons();
       this.syncLevelBanner();
     }
@@ -257,10 +264,11 @@
     getSidePressures() {
       const ambient = global.Manometer.depthToPressure(this.sub.depth);
       const ventSurge = this.vents ? this.vents.currentSurgeAtm : 0;
+      const crushSurge = this.crushingDepth ? this.crushingDepth.activeCrushAtm : 0;
       const leftPressureAtm =
         !this.valves.portOpen && this.ballast.sealedLeftAtm !== null
-          ? this.ballast.sealedLeftAtm
-          : Math.max(0.5, ambient + this.ballast.leftOffsetAtm + ventSurge);
+          ? this.ballast.sealedLeftAtm + crushSurge
+          : Math.max(0.5, ambient + this.ballast.leftOffsetAtm + ventSurge + crushSurge);
       const rightPressureAtm = this.ballast.rightPressureAtm;
 
       let netPressureAtm;
@@ -619,8 +627,9 @@
         this.ballast.rightPressureAtm += (leftPressureAtm - this.ballast.rightPressureAtm) * Math.min(1, 0.12 * dt);
       }
 
-      // Update underwater trench vents & external pressure surge
+      // Update underwater trench vents & crushing-depth route gradients
       this.vents.update(this.sub.x, this.sub.depth, dt);
+      this.crushingDepth.update(this.sub.depth, this.level.index, this.level.endless, dt);
 
       // Update manometer, 3 U-tube units, linked chambers & pressure damage
       const { leftPressureAtm, rightPressureAtm, netPressureAtm } = this.getSidePressures();
@@ -746,6 +755,11 @@
       // Depth grid lines
       if (this.settings.showGrid) {
         this.renderDepthGrid(ctx, w, h);
+      }
+
+      // Crushing-depth gradients that gradually block routes
+      if (this.state === STATE.PLAYING) {
+        this.crushingDepth.render(ctx, this.level.index, this.level.endless);
       }
 
       // Hydrothermal trench vents & pressure plumes
