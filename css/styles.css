@@ -202,30 +202,52 @@ body {
   aspect-ratio: 16 / 9;
 }
 
-/* Analog Manometer Widget */
+/* Central Pressure Gauge */
 .manometer-panel {
   position: absolute;
   top: 14px;
-  right: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   pointer-events: none;
+  z-index: 4;
 }
 
 .manometer-bezel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
-  background: radial-gradient(circle at 30% 30%, #16263d, #091322);
-  border: 3px solid var(--brass);
-  border-radius: 14px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), inset 0 0 12px rgba(0, 0, 0, 0.8);
+  gap: 5px;
+  padding: 8px 14px 10px;
+  background: radial-gradient(circle at 50% 35%, rgba(18, 36, 60, 0.92), rgba(7, 15, 28, 0.94));
+  border: 2.5px solid var(--brass);
+  border-radius: 18px;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(56, 189, 248, 0.16),
+    inset 0 0 14px rgba(0, 0, 0, 0.82);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.manometer-panel.is-critical .manometer-bezel {
+  border-color: var(--zone-crit);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.75),
+    0 0 26px rgba(239, 68, 68, 0.55),
+    inset 0 0 16px rgba(239, 68, 68, 0.25);
+}
+
+.manometer-title {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--brass-bright);
+  text-transform: uppercase;
 }
 
 #manometer-canvas {
   display: block;
-  width: 140px;
-  height: 140px;
+  width: 176px;
+  height: 176px;
 }
 
 .zone-badge {
@@ -475,11 +497,10 @@ kbd {
 @media (max-width: 720px) {
   .manometer-panel {
     top: 8px;
-    right: 8px;
   }
 
   #manometer-canvas {
-    width: 100px;
-    height: 100px;
+    width: 120px;
+    height: 120px;
   }
 }
