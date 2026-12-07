@@ -430,27 +430,31 @@
         timeBonus > 0
           ? `+${clearBonus} CLEAR  •  +${timeBonus} TIME BONUS`
           : `+${totalBonus} BONUS`;
-      const isGrand = this.level.index === 2 || this.level.index === 4;
+      const isFinal = this.level.index === 4;
+      const isGrand = this.level.index === 2 || isFinal;
+      if (isFinal) {
+        this.level.completeBannerTimer = 4.2;
+      }
       const title =
-        this.level.index === 4
-          ? "FINAL CHALLENGE VICTORY!"
+        isFinal
+          ? "FINAL VICTORY — ABYSS CONQUERED!"
           : this.level.index === 2
             ? "LEVEL 2 VICTORY!"
             : `LEVEL ${this.level.index} COMPLETE!`;
-      this.triggerCelebration(title, subtitle, isGrand);
+      this.triggerCelebration(title, subtitle, isGrand, isFinal);
       this.syncLevelBanner();
     }
 
-    triggerCelebration(title, subtitle, isGrand = false) {
+    triggerCelebration(title, subtitle, isGrand = false, isFinal = false) {
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (this.canvas.height - 140);
-      const count = isGrand ? 46 : 28;
+      const count = isFinal ? 64 : isGrand ? 46 : 28;
       const sparkles = [];
-      const colors = ["#38bdf8", "#e5be67", "#22c55e"];
+      const colors = ["#38bdf8", "#e5be67", "#22c55e", "#a78bfa"];
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + Math.random() * 0.25;
-        const speed = (isGrand ? 95 : 70) + Math.random() * 165;
-        const originX = isGrand && i % 2 === 1 ? 476 : this.sub.x;
-        const originY = isGrand && i % 2 === 1 ? 310 : subY;
+        const speed = (isFinal ? 120 : isGrand ? 95 : 70) + Math.random() * 175;
+        const originX = (isGrand || isFinal) && i % 2 === 1 ? 476 : this.sub.x;
+        const originY = (isGrand || isFinal) && i % 2 === 1 ? 310 : subY;
         sparkles.push({
           x: originX,
           y: originY,
@@ -460,15 +464,31 @@
           color: colors[i % colors.length]
         });
       }
+
+      const bubbles = [];
+      if (isFinal) {
+        for (let i = 0; i < 45; i++) {
+          bubbles.push({
+            x: 80 + Math.random() * (this.canvas.width - 160),
+            y: this.canvas.height + Math.random() * 140,
+            r: 3 + Math.random() * 7,
+            speedY: 75 + Math.random() * 95,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
       this.celebration = {
         elapsed: 0,
-        duration: isGrand ? 2.8 : 2.2,
+        duration: isFinal ? 4.0 : isGrand ? 2.8 : 2.2,
         originX: this.sub.x,
         originY: subY,
         isGrand,
+        isFinal,
         title,
         subtitle,
-        sparkles
+        sparkles,
+        bubbles
       };
     }
 
@@ -773,6 +793,12 @@
           s.vx *= Math.exp(-1.8 * dt);
           s.vy *= Math.exp(-1.8 * dt);
         }
+        if (this.celebration.bubbles) {
+          for (const b of this.celebration.bubbles) {
+            b.y -= b.speedY * dt;
+            b.x += Math.sin(this.celebration.elapsed * 3.5 + b.phase) * 24 * dt;
+          }
+        }
         if (this.celebration.elapsed >= this.celebration.duration) {
           this.celebration = null;
         }
@@ -914,16 +940,62 @@
 
       ctx.save();
 
-      // Expanding cyan, gold & emerald sonar shockwave rings
-      const ringCount = c.isGrand ? 3 : 2;
-      const ringColors = ["56, 189, 248", "229, 190, 103", "34, 197, 94"];
-      for (let i = 0; i < ringCount; i++) {
-        const ringProgress = Math.max(0, Math.min(1, progress * 1.25 - i * 0.16));
-        if (ringProgress > 0 && ringProgress < 1) {
+      // Dramatic sweeping underwater searchlights for Final Victory
+      if (c.isFinal) {
+        const beamColors = [
+          "56, 189, 248",
+          "229, 190, 103",
+          "34, 197, 94",
+          "56, 189, 248",
+          "167, 139, 250"
+        ];
+        for (let i = 0; i < beamColors.length; i++) {
+          const baseX = (w / (beamColors.length + 1)) * (i + 1);
+          const sway = Math.sin(c.elapsed * 1.9 + i * 1.2) * 140;
+          const beamAlpha = Math.min(0.22, alpha * 0.32);
+          const grad = ctx.createLinearGradient(baseX, h, baseX + sway, 0);
+          grad.addColorStop(0, `rgba(${beamColors[i]}, ${beamAlpha})`);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+          ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(c.originX, c.originY, 24 + ringProgress * (c.isGrand ? 340 : 260), 0, Math.PI * 2);
-          ctx.lineWidth = (c.isGrand ? 3.5 : 3) * (1 - ringProgress);
-          ctx.strokeStyle = `rgba(${ringColors[i]}, ${(1 - ringProgress) * 0.8})`;
+          ctx.moveTo(baseX - 18, h);
+          ctx.lineTo(baseX + 18, h);
+          ctx.lineTo(baseX + sway + 95, 0);
+          ctx.lineTo(baseX + sway - 95, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Rising celebratory bubbles with specular highlights
+        for (const b of c.bubbles) {
+          ctx.globalAlpha = Math.min(0.75, alpha * 1.1);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(186, 230, 253, 0.22)";
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = "rgba(125, 211, 252, 0.7)";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.fill();
+        }
+      }
+
+      // Expanding cyan, gold, emerald & violet sonar shockwave rings
+      const ringCount = c.isFinal ? 4 : c.isGrand ? 3 : 2;
+      const ringColors = ["56, 189, 248", "229, 190, 103", "34, 197, 94", "167, 139, 250"];
+      for (let i = 0; i < ringCount; i++) {
+        const ringProgress = Math.max(0, Math.min(1, progress * 1.25 - i * 0.14));
+        if (ringProgress > 0 && ringProgress < 1) {
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.arc(c.originX, c.originY, 24 + ringProgress * (c.isFinal ? 420 : c.isGrand ? 340 : 260), 0, Math.PI * 2);
+          ctx.lineWidth = (c.isFinal ? 4 : c.isGrand ? 3.5 : 3) * (1 - ringProgress);
+          ctx.strokeStyle = `rgba(${ringColors[i]}, ${(1 - ringProgress) * 0.82})`;
           ctx.stroke();
         }
       }
