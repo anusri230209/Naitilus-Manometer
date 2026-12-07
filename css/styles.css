@@ -144,6 +144,13 @@ body {
   min-width: 56px;
 }
 
+.telemetry-item .value.score-pop {
+  color: var(--brass-bright);
+  text-shadow: 0 0 12px rgba(229, 190, 103, 0.8);
+  transform: scale(1.16);
+  transition: transform 0.15s ease, color 0.2s ease;
+}
+
 .hull-bar {
   width: 90px;
   height: 10px;

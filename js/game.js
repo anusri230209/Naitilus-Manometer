@@ -53,10 +53,12 @@
       };
 
       this.stageWrapper = elements.stageWrapper;
+      this.sfx = new global.SoundFX();
       this.settings = {
         difficulty: "standard",
         units: "atm",
         showGrid: true,
+        sound: true,
         effects: true
       };
 
@@ -86,14 +88,19 @@
         rightPressureAtm: 1.0,
         activeHold: null // { side: "left" | "right", dir: 1 | -1 }
       };
-      this.level1 = {
-        active: true,
-        completed: false,
+      this.level = {
+        index: 1,
+        title: "Equalize Columns",
+        toleranceAtm: 0.6,
         holdTime: 0,
         requiredHold: 1.5,
         redlineCrossed: false,
-        completeBannerTimer: 0
+        completed: false,
+        completeBannerTimer: 0,
+        endless: false
       };
+      this.celebration = null;
+      this.scorePopTimer = 0;
       this.maxDepthReached = this.sub.depth;
       this.score = 0;
       this.elapsed = 0;
@@ -103,7 +110,39 @@
       this.syncHud();
     }
 
-    adjustBallast(side, deltaAtm) {
+    setupLevel(levelIndex) {
+      const configs = {
+        1: { depth: 60, rightAtm: 1.0, title: "Equalize Columns", tolerance: 0.6, hold: 1.5 },
+        2: { depth: 160, rightAtm: 1.0, title: "Deep Trench Balance", tolerance: 0.5, hold: 2.0 },
+        3: { depth: 260, rightAtm: 1.0, title: "Abyssal Redline Trial", tolerance: 0.4, hold: 2.5 }
+      };
+      const cfg = configs[levelIndex];
+      if (!cfg) {
+        this.level.endless = true;
+        this.level.completed = true;
+        this.syncLevelBanner();
+        return;
+      }
+
+      this.sub.depth = cfg.depth;
+      this.sub.vy = 0;
+      this.ballast.leftOffsetAtm = 0;
+      this.ballast.rightPressureAtm = cfg.rightAtm;
+      this.level = {
+        index: levelIndex,
+        title: cfg.title,
+        toleranceAtm: cfg.tolerance,
+        holdTime: 0,
+        requiredHold: cfg.hold,
+        redlineCrossed: false,
+        completed: false,
+        completeBannerTimer: 0,
+        endless: false
+      };
+      this.syncLevelBanner();
+    }
+
+    adjustBallast(side, deltaAtm, playClick = true) {
       if (this.state !== STATE.PLAYING) return;
       if (side === "left") {
         this.ballast.leftOffsetAtm = Math.max(
@@ -115,6 +154,9 @@
           0.5,
           Math.min(40, this.ballast.rightPressureAtm + deltaAtm)
         );
+      }
+      if (playClick) {
+        this.sfx.playValveClick(deltaAtm);
       }
       this.syncHud();
     }
@@ -135,37 +177,81 @@
       return { leftPressureAtm, rightPressureAtm, netPressureAtm };
     }
 
-    updateLevel1(leftPressureAtm, rightPressureAtm, zone, dt) {
-      if (this.level1.completed) {
-        if (this.level1.completeBannerTimer > 0) {
-          this.level1.completeBannerTimer = Math.max(0, this.level1.completeBannerTimer - dt);
+    updateLevelProgression(leftPressureAtm, rightPressureAtm, zone, dt) {
+      if (this.level.endless) return;
+
+      if (this.level.completed) {
+        if (this.level.completeBannerTimer > 0) {
+          this.level.completeBannerTimer = Math.max(0, this.level.completeBannerTimer - dt);
           this.syncLevelBanner();
+          if (this.level.completeBannerTimer === 0) {
+            this.setupLevel(this.level.index + 1);
+          }
         }
         return;
       }
 
       if (zone === "crit") {
-        this.level1.redlineCrossed = true;
-        this.level1.holdTime = 0;
+        this.level.redlineCrossed = true;
+        this.level.holdTime = 0;
       } else {
         const diff = Math.abs(leftPressureAtm - rightPressureAtm);
-        if (diff <= 0.6) {
-          this.level1.holdTime = Math.min(
-            this.level1.requiredHold,
-            this.level1.holdTime + dt
+        if (diff <= this.level.toleranceAtm) {
+          this.level.holdTime = Math.min(
+            this.level.requiredHold,
+            this.level.holdTime + dt
           );
-          if (this.level1.holdTime >= this.level1.requiredHold) {
-            this.level1.completed = true;
-            this.level1.active = false;
-            this.level1.completeBannerTimer = 3.5;
-            this.score += this.level1.redlineCrossed ? 100 : 250;
+          if (this.level.holdTime >= this.level.requiredHold) {
+            this.completeCurrentLevel();
           }
         } else {
-          this.level1.holdTime = Math.max(0, this.level1.holdTime - dt * 1.5);
+          this.level.holdTime = Math.max(0, this.level.holdTime - dt * 1.5);
         }
       }
 
       this.syncLevelBanner();
+    }
+
+    completeCurrentLevel() {
+      const baseBonus = 150 + this.level.index * 100;
+      const bonus = this.level.redlineCrossed ? Math.round(baseBonus * 0.5) : baseBonus;
+      this.score += bonus;
+      this.level.completed = true;
+      this.level.completeBannerTimer = 2.6;
+      this.scorePopTimer = 0.7;
+
+      this.sfx.playLevelComplete();
+      this.triggerCelebration(
+        `LEVEL ${this.level.index} COMPLETE!`,
+        `+${bonus} BONUS`
+      );
+      this.syncLevelBanner();
+    }
+
+    triggerCelebration(title, subtitle) {
+      const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (this.canvas.height - 140);
+      const sparkles = [];
+      for (let i = 0; i < 28; i++) {
+        const angle = (Math.PI * 2 * i) / 28 + Math.random() * 0.2;
+        const speed = 70 + Math.random() * 140;
+        sparkles.push({
+          x: this.sub.x,
+          y: subY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: 2 + Math.random() * 3,
+          color: i % 2 === 0 ? "#38bdf8" : "#e5be67"
+        });
+      }
+      this.celebration = {
+        elapsed: 0,
+        duration: 2.2,
+        originX: this.sub.x,
+        originY: subY,
+        title,
+        subtitle,
+        sparkles
+      };
     }
 
     syncLevelBanner() {
@@ -174,23 +260,23 @@
 
       const visible =
         this.state === STATE.PLAYING &&
-        (this.level1.active || this.level1.completeBannerTimer > 0);
+        (!this.level.endless || this.level.completeBannerTimer > 0);
       b.root.hidden = !visible;
       if (!visible) return;
 
-      if (this.level1.completed) {
+      if (this.level.completed) {
         b.root.className = "level-banner is-complete";
         b.tag.textContent = "COMPLETE";
-        b.title.textContent = "Columns Equalized";
-        b.desc.textContent = this.level1.redlineCrossed
-          ? "Equalized! (+100 pts — try staying out of the redline next time)"
-          : "Perfect balance without crossing the redline! (+250 pts)";
+        b.title.textContent = `Level ${this.level.index} Cleared`;
+        b.desc.textContent = this.level.redlineCrossed
+          ? "Columns equalized! Preparing next depth..."
+          : "Flawless equalization without crossing the redline!";
         b.progressFill.style.width = "100%";
         return;
       }
 
       const zone = this.manometer.getZone();
-      const pct = Math.round((this.level1.holdTime / this.level1.requiredHold) * 100);
+      const pct = Math.round((this.level.holdTime / this.level.requiredHold) * 100);
       b.progressFill.style.width = `${pct}%`;
 
       if (zone === "crit") {
@@ -200,10 +286,10 @@
         b.desc.textContent = "Redline crossed! Ease ballast pressure and equalize both columns.";
       } else {
         b.root.className = "level-banner";
-        b.tag.textContent = "LEVEL 1";
-        b.title.textContent = "Equalize Columns";
+        b.tag.textContent = `LEVEL ${this.level.index}`;
+        b.title.textContent = this.level.title;
         b.desc.textContent =
-          "Use LEFT / RIGHT + / − valves to level both U-tube columns without crossing the redline.";
+          `Equalize both U-tube columns (±${this.level.toleranceAtm.toFixed(1)} ATM) without crossing the redline.`;
       }
     }
 
@@ -250,6 +336,7 @@
     applySettings(nextSettings) {
       this.settings = { ...this.settings, ...nextSettings };
       this.manometer.setUnit(this.settings.units);
+      this.sfx.setEnabled(this.settings.sound);
       if (this.stageWrapper) {
         this.stageWrapper.classList.toggle("no-effects", !this.settings.effects);
       }
@@ -345,7 +432,8 @@
       if (this.ballast.activeHold) {
         this.adjustBallast(
           this.ballast.activeHold.side,
-          this.ballast.activeHold.dir * 8 * dt
+          this.ballast.activeHold.dir * 8 * dt,
+          false
         );
       }
 
@@ -358,13 +446,32 @@
       if (zone === "crit") {
         const excess = this.manometer.targetPressureAtm - this.manometer.critThresholdAtm;
         this.sub.hull = Math.max(0, this.sub.hull - (10 + excess * 3.5) * damageMult * dt);
+        this.sfx.playRedlineAlarm();
       } else if (zone === "safe" && this.sub.hull < 100) {
         // Minor surface/shallow hull stabilization
         this.sub.hull = Math.min(100, this.sub.hull + 1.5 * dt);
       }
 
-      // Level 1 equalization tutorial progression
-      this.updateLevel1(leftPressureAtm, rightPressureAtm, zone, dt);
+      // Level progression & equalization
+      this.updateLevelProgression(leftPressureAtm, rightPressureAtm, zone, dt);
+
+      // Update success celebration animation
+      if (this.celebration) {
+        this.celebration.elapsed += dt;
+        for (const s of this.celebration.sparkles) {
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.vx *= Math.exp(-1.8 * dt);
+          s.vy *= Math.exp(-1.8 * dt);
+        }
+        if (this.celebration.elapsed >= this.celebration.duration) {
+          this.celebration = null;
+        }
+      }
+
+      if (this.scorePopTimer > 0) {
+        this.scorePopTimer = Math.max(0, this.scorePopTimer - dt);
+      }
 
       // Score increases faster at deeper safe/warning depths
       this.score += (10 + this.sub.depth * 0.15) * dt;
@@ -375,6 +482,7 @@
       this.syncHud();
 
       if (this.sub.hull <= 0) {
+        this.sfx.playGameOver();
         this.setState(STATE.GAMEOVER);
       }
     }
@@ -396,6 +504,7 @@
       this.hud.hullFill.style.backgroundColor =
         hullPct > 55 ? "#22c55e" : hullPct > 25 ? "#f59e0b" : "#ef4444";
       this.hud.score.textContent = `${Math.floor(this.score)}`;
+      this.hud.score.classList.toggle("score-pop", this.scorePopTimer > 0);
     }
 
     render() {
@@ -422,8 +531,59 @@
         ctx.fillRect(0, 0, w, h);
       }
 
+      // Level completion success animation
+      if (this.celebration) {
+        this.renderCelebration(ctx, w, h);
+      }
+
       this.manometer.render();
       this.utube.render();
+    }
+
+    renderCelebration(ctx, w, h) {
+      const c = this.celebration;
+      const progress = Math.min(1, c.elapsed / c.duration);
+      const alpha = Math.max(0, 1 - progress);
+
+      ctx.save();
+
+      // Expanding cyan & gold sonar shockwave rings
+      for (let i = 0; i < 2; i++) {
+        const ringProgress = Math.max(0, Math.min(1, progress * 1.25 - i * 0.18));
+        if (ringProgress > 0 && ringProgress < 1) {
+          ctx.beginPath();
+          ctx.arc(c.originX, c.originY, 24 + ringProgress * 260, 0, Math.PI * 2);
+          ctx.lineWidth = 3 * (1 - ringProgress);
+          ctx.strokeStyle =
+            i === 0
+              ? `rgba(56, 189, 248, ${(1 - ringProgress) * 0.75})`
+              : `rgba(229, 190, 103, ${(1 - ringProgress) * 0.75})`;
+          ctx.stroke();
+        }
+      }
+
+      // Celebratory sparkles
+      for (const s of c.sparkles) {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = s.color;
+        ctx.fill();
+      }
+
+      // Floating level-complete banner text
+      ctx.globalAlpha = Math.min(1, alpha * 1.4);
+      const floatY = h * 0.52 - progress * 34;
+      ctx.textAlign = "center";
+      ctx.font = "800 28px Segoe UI, sans-serif";
+      ctx.fillStyle = "#e5be67";
+      ctx.fillText(c.title, w * 0.5, floatY);
+
+      ctx.font = "700 16px Segoe UI, sans-serif";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(c.subtitle, w * 0.5, floatY + 26);
+
+      ctx.restore();
     }
 
     renderDepthGrid(ctx, w, h) {

@@ -8,6 +8,7 @@
       difficulty: "standard",
       units: "atm",
       showGrid: true,
+      sound: true,
       effects: true
     };
     try {
@@ -60,12 +61,14 @@
     const difficultySelect = document.getElementById("setting-difficulty");
     const unitsSelect = document.getElementById("setting-units");
     const gridToggle = document.getElementById("setting-grid");
+    const soundToggle = document.getElementById("setting-sound");
     const effectsToggle = document.getElementById("setting-effects");
 
     const initialSettings = loadSettings();
     difficultySelect.value = initialSettings.difficulty;
     unitsSelect.value = initialSettings.units;
     gridToggle.checked = initialSettings.showGrid;
+    soundToggle.checked = initialSettings.sound;
     effectsToggle.checked = initialSettings.effects;
     game.applySettings(initialSettings);
 
@@ -74,6 +77,7 @@
         difficulty: difficultySelect.value,
         units: unitsSelect.value,
         showGrid: gridToggle.checked,
+        sound: soundToggle.checked,
         effects: effectsToggle.checked
       };
       saveSettings(updated);
@@ -83,6 +87,7 @@
     difficultySelect.addEventListener("change", onSettingsChange);
     unitsSelect.addEventListener("change", onSettingsChange);
     gridToggle.addEventListener("change", onSettingsChange);
+    soundToggle.addEventListener("change", onSettingsChange);
     effectsToggle.addEventListener("change", onSettingsChange);
 
     // Main screen & overlay navigation
