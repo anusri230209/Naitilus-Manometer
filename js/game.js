@@ -724,8 +724,10 @@
       const w = this.canvas.width;
       const h = this.canvas.height;
 
-      // Deep-sea underwater & submarine laboratory background
-      this.background.render(ctx, this.sub.depth, this.maxDepthMeters);
+      // Deep-sea underwater & submarine laboratory background (Level 3 deep abyss mode)
+      const isDeepAbyss =
+        (!this.level.endless && this.level.index >= 3) || this.sub.depth >= 250;
+      this.background.render(ctx, this.sub.depth, this.maxDepthMeters, isDeepAbyss);
 
       // Depth grid lines
       if (this.settings.showGrid) {
@@ -737,6 +739,16 @@
 
       // Submarine mapped to viewport vertical position
       const subY = 70 + (this.sub.depth / this.maxDepthMeters) * (h - 140);
+      if (isDeepAbyss && this.state === STATE.PLAYING) {
+        const sonarPhase = (this.elapsed * 0.45) % 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(this.sub.x, subY, 34 + sonarPhase * 220, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5 * (1 - sonarPhase);
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - sonarPhase) * 0.38})`;
+        ctx.stroke();
+        ctx.restore();
+      }
       this.renderSubmarine(ctx, this.sub.x, subY, this.sub.tilt);
 
       // Vent surge indicator near submarine when passing over an erupting plume

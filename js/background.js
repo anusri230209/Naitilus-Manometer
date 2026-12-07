@@ -20,6 +20,23 @@
       this.labStructures = this.createLabStructures();
       this.bioOrbs = this.createBioOrbs(22);
       this.motes = this.createMotes(55);
+      this.jellyfish = this.createJellyfish(5);
+      this.leviathan = { x: width + 160, y: 145, speedX: 18 };
+    }
+
+    createJellyfish(count) {
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        list.push({
+          x: (i / count) * this.width + Math.random() * 120,
+          y: 85 + Math.random() * (this.height - 200),
+          size: 14 + Math.random() * 12,
+          speedX: 10 + Math.random() * 14,
+          phase: Math.random() * Math.PI * 2,
+          color: i % 2 === 0 ? "56, 189, 248" : "167, 139, 250"
+        });
+      }
+      return list;
     }
 
     createLightShafts(count) {
@@ -122,48 +139,88 @@
         if (m.x < -10) m.x = this.width + 10;
         if (m.y < -10) m.y = this.height + 10;
       }
+
+      for (const j of this.jellyfish) {
+        j.x -= j.speedX * dt;
+        if (j.x < -45) {
+          j.x = this.width + 45;
+          j.y = 85 + Math.random() * (this.height - 200);
+        }
+      }
+
+      this.leviathan.x -= this.leviathan.speedX * dt;
+      if (this.leviathan.x < -240) {
+        this.leviathan.x = this.width + 220;
+        this.leviathan.y = 110 + Math.random() * 130;
+      }
     }
 
-    render(ctx, depthMeters, maxDepthMeters) {
+    render(ctx, depthMeters, maxDepthMeters, isDeepAbyss = false) {
       const w = this.width;
       const h = this.height;
       const depthRatio = Math.min(1, Math.max(0, depthMeters / maxDepthMeters));
 
-      // 1. Deep-sea gradient (shifts from deep sapphire to abyssal midnight cyan)
-      const topR = Math.round(4 + (1 - depthRatio) * 6);
-      const topG = Math.round(18 + (1 - depthRatio) * 34);
-      const topB = Math.round(42 + (1 - depthRatio) * 64);
+      // 1. Deep-sea gradient (shifts to Mariana midnight indigo-black in Level 3)
+      const topR = isDeepAbyss ? 2 : Math.round(4 + (1 - depthRatio) * 6);
+      const topG = isDeepAbyss ? 5 : Math.round(18 + (1 - depthRatio) * 34);
+      const topB = isDeepAbyss ? 16 : Math.round(42 + (1 - depthRatio) * 64);
 
-      const botR = 2;
-      const botG = Math.round(8 + (1 - depthRatio) * 14);
-      const botB = Math.round(20 + (1 - depthRatio) * 28);
+      const botR = isDeepAbyss ? 6 : 2;
+      const botG = isDeepAbyss ? 3 : Math.round(8 + (1 - depthRatio) * 14);
+      const botB = isDeepAbyss ? 14 : Math.round(20 + (1 - depthRatio) * 28);
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
       bgGrad.addColorStop(0, `rgb(${topR}, ${topG}, ${topB})`);
-      bgGrad.addColorStop(0.65, `rgb(3, ${Math.round(botG * 1.2)}, ${Math.round(botB * 1.35)})`);
+      bgGrad.addColorStop(
+        0.68,
+        isDeepAbyss
+          ? "rgb(4, 10, 26)"
+          : `rgb(3, ${Math.round(botG * 1.2)}, ${Math.round(botB * 1.35)})`
+      );
       bgGrad.addColorStop(1, `rgb(${botR}, ${botG}, ${botB})`);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 2. Volumetric glowing blue light shafts
-      this.renderLightShafts(ctx, depthRatio);
+      // 2. Volumetric light shafts (shallow/mid) or abyssal bioluminescent ribbons (Level 3)
+      if (isDeepAbyss) {
+        this.renderAbyssalRibbons(ctx);
+        this.renderLeviathan(ctx);
+      } else {
+        this.renderLightShafts(ctx, depthRatio);
+      }
 
       // 3. Far parallax trench ridge
-      this.renderRidge(ctx, this.farRidges, "rgba(7, 22, 42, 0.72)", 10 * this.time);
+      this.renderRidge(
+        ctx,
+        this.farRidges,
+        isDeepAbyss ? "rgba(5, 11, 28, 0.86)" : "rgba(7, 22, 42, 0.72)",
+        10 * this.time
+      );
 
       // 4. Distant underwater submarine laboratory structures
       this.renderLabStructures(ctx);
 
-      // 5. Near parallax seafloor ridge with glowing blue vents/flora
-      this.renderRidge(ctx, this.nearRidges, "rgba(4, 14, 28, 0.92)", 22 * this.time);
+      // 5. Near parallax seafloor ridge
+      this.renderRidge(
+        ctx,
+        this.nearRidges,
+        isDeepAbyss ? "rgba(2, 6, 16, 0.96)" : "rgba(4, 14, 28, 0.92)",
+        22 * this.time
+      );
 
-      // 6. Bioluminescent glowing blue orbs
+      // 6. Deep abyss bioluminescent jellyfish & trench fissures (Level 3)
+      if (isDeepAbyss) {
+        this.renderTrenchFissures(ctx);
+        this.renderJellyfish(ctx);
+      }
+
+      // 7. Bioluminescent glowing blue orbs
       this.renderBioOrbs(ctx);
 
-      // 7. Marine snow & glowing bubbles
+      // 8. Marine snow & glowing bubbles
       this.renderMotes(ctx);
 
-      // 8. Subtle submarine lab viewport reticle & corner brackets
+      // 9. Subtle submarine lab viewport reticle & corner brackets
       this.renderLabViewportHud(ctx);
     }
 
@@ -352,6 +409,114 @@
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    renderAbyssalRibbons(ctx) {
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const yBase = 110 + i * 115;
+        ctx.beginPath();
+        for (let x = 0; x <= this.width; x += 40) {
+          const y = yBase + Math.sin(x * 0.008 + this.time * 0.9 + i * 1.7) * 26;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 18;
+        ctx.strokeStyle =
+          i % 2 === 0 ? "rgba(56, 189, 248, 0.045)" : "rgba(139, 92, 246, 0.05)";
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    renderLeviathan(ctx) {
+      const lx = this.leviathan.x;
+      const ly = this.leviathan.y + Math.sin(this.time * 0.8) * 10;
+      ctx.save();
+      ctx.translate(lx, ly);
+
+      // Distant shadowy abyssal silhouette
+      ctx.fillStyle = "rgba(6, 14, 34, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(-90, 0);
+      ctx.quadraticCurveTo(-20, -28, 65, -8);
+      ctx.quadraticCurveTo(95, 0, 65, 10);
+      ctx.quadraticCurveTo(-20, 26, -90, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tail fin
+      ctx.beginPath();
+      ctx.moveTo(65, 0);
+      ctx.lineTo(108, -20);
+      ctx.lineTo(96, 0);
+      ctx.lineTo(108, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing bioluminescent eye & dorsal nodes
+      this.drawGlowCircle(ctx, -64, -3, 10, "rgba(56, 189, 248, 0.45)");
+      ctx.fillStyle = "#7dd3fc";
+      ctx.beginPath();
+      ctx.arc(-64, -3, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    renderTrenchFissures(ctx) {
+      const y = this.height * 0.93;
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const fx = ((i * 190 - (this.time * 22) % 190) + this.width) % this.width;
+        const pulse = 0.45 + 0.45 * Math.sin(this.time * 2.5 + i);
+        this.drawGlowCircle(ctx, fx, y, 28, `rgba(139, 92, 246, ${0.18 * pulse})`);
+        ctx.strokeStyle = `rgba(167, 139, 250, ${0.55 * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(fx - 18, y + 4);
+        ctx.lineTo(fx, y - 3);
+        ctx.lineTo(fx + 16, y + 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    renderJellyfish(ctx) {
+      for (const j of this.jellyfish) {
+        const bobY = j.y + Math.sin(this.time * 1.4 + j.phase) * 14;
+        const pulse = 0.65 + 0.35 * Math.sin(this.time * 3 + j.phase);
+
+        ctx.save();
+        ctx.translate(j.x, bobY);
+
+        this.drawGlowCircle(ctx, 0, 0, j.size * 2.1, `rgba(${j.color}, ${0.22 * pulse})`);
+
+        // Bell
+        ctx.beginPath();
+        ctx.arc(0, 0, j.size, Math.PI, 0);
+        ctx.quadraticCurveTo(0, j.size * 0.35, -j.size, 0);
+        ctx.fillStyle = `rgba(${j.color}, ${0.42 * pulse})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(224, 242, 254, ${0.65 * pulse})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Trailing tentacles
+        ctx.strokeStyle = `rgba(${j.color}, ${0.45 * pulse})`;
+        ctx.lineWidth = 1.2;
+        for (let t = -2; t <= 2; t++) {
+          ctx.beginPath();
+          ctx.moveTo(t * (j.size * 0.32), 2);
+          ctx.quadraticCurveTo(
+            t * (j.size * 0.32) + Math.sin(this.time * 4 + t + j.phase) * 5,
+            j.size * 0.9,
+            t * (j.size * 0.28),
+            j.size * 1.7
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
